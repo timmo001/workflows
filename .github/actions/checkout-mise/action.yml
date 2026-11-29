@@ -39,7 +39,7 @@ runs:
           checkout-mise-${{ runner.os }}-${{ runner.arch }}-${{ inputs.working-directory }}-${{ inputs.install-args }}-${{
           hashFiles('**/mise.toml', '**/.mise.toml', '**/mise.*.toml', '**/mise.lock', '**/.tool-versions') }}
     - name: Set up mise
-      uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
       with:
         install: ${{ inputs.locked == 'true' }}
         cache: ${{ inputs.locked == 'true' }}
