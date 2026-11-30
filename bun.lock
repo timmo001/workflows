@@ -6,7 +6,7 @@
       "name": "@timmo001/workflows-actions",
       "dependencies": {
         "@effect/platform-node": "4.1.7",
-        "@timmo001/effect-gh": "0.14.1",
+        "@timmo001/effect-gh": "1.0.1",
         "effect": "4.1.7",
       },
       "devDependencies": {
@@ -150,7 +150,7 @@
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.1", "", {}, "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA=="],
 
-    "@timmo001/effect-gh": ["@timmo001/effect-gh@0.14.1", "", { "dependencies": { "graphql": "17.1.0" }, "peerDependencies": { "effect": "^4.1.0" } }, "sha512-JjsVrBM1g6GLzM+E8yxZSwI9hrF9eUkBN1ST1DLHTGOwmSQuuqk1IxJFDgO3oxJc8al8sBPgG3RifyK7OxlBIQ=="],
+    "@timmo001/effect-gh": ["@timmo001/effect-gh@1.0.1", "", { "dependencies": { "graphql": "17.1.0" }, "peerDependencies": { "effect": "^4.1.0" } }, "sha512-JiiywTQLVlaPR27nUgHJBLoEOnnwrIHcNe9mSM+KLAXEpw6keFb/zjJAdkD/f4kBdMPB/Uz0D6KbATjRdnyYEA=="],
 
     "@timmo001/oxlint-rules": ["@timmo001/oxlint-rules@0.7.1", "", { "peerDependencies": { "@oxlint/plugins": "^1.91.0", "oxlint": "^1.91.0" }, "bin": { "oxlint-rules": "dist/cli.js" } }, "sha512-d4ZmZ03tWs4l0AKhrDWOaKayLC56HH0EtmhFb2GGMD1kOxN7Nkzo3p1wSNJFpJ06O9rj8TF7VJThYdpmTprxLg=="],
 

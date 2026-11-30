@@ -1,10 +1,20 @@
 import { it } from "@effect/vitest";
-import { Api, Release, layer } from "@timmo001/effect-gh";
-import { Deferred, Effect, Fiber, Layer, Sink, Stream } from "effect";
-import { TestClock } from "effect/testing";
+import { Api } from "@timmo001/effect-gh";
+import { Release, layer } from "@timmo001/effect-gh/cli";
+import {
+  ConfigProvider,
+  Deferred,
+  Effect,
+  Fiber,
+  Layer,
+  Sink,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { afterEach, expect, vi } from "vitest";
+import { NodeServices } from "@effect/platform-node";
 import { GitHubCommand } from "../src/action/GitHubCommand.js";
+import { fakeGitHubApi } from "./support.js";
 
 const fakeSpawner = Effect.fn("test.fakeSpawner")(function* (
   output: (index: number) => Partial<ChildProcessSpawner.ChildProcessHandle>,
@@ -112,7 +122,7 @@ it.effect("keeps the exit-code fallback when gh fails silently", () =>
 
     const failure = yield* GitHubCommand.run(
       "publish GitHub release",
-      Release.create({ tag: "tag" }),
+      Release.upload({ tag: "tag", assets: ["asset"] }),
     ).pipe(
       Effect.provide(layer().pipe(Layer.provide(fake.layer))),
       Effect.flip,
@@ -126,34 +136,40 @@ it.effect("keeps the exit-code fallback when gh fails silently", () =>
   }),
 );
 
-it.effect("closes the SDK child scope on timeout without retrying", () =>
+it.effect("reports GitHub's message and status without retrying", () =>
   Effect.gen(function* () {
-    const fake = yield* fakeSpawner(() => ({
-      stdout: Stream.never,
-      exitCode: Effect.never,
+    const api = fakeGitHubApi(() => ({
+      status: 422,
+      body: { message: "Validation Failed" },
     }));
 
-    const fiber = yield* GitHubCommand.run(
+    const failure = yield* GitHubCommand.run(
       "dispatch",
-      Api.empty({
-        endpoint: "endpoint",
-        method: "POST",
-        options: { timeout: "5 seconds" },
-      }),
+      Api.empty({ endpoint: "endpoint", method: "POST" }),
     ).pipe(
-      Effect.provide(layer().pipe(Layer.provide(fake.layer))),
+      Effect.provide(api.layer),
+      Effect.provide(NodeServices.layer),
       Effect.flip,
-      Effect.forkChild,
     );
 
-    yield* Deferred.await(fake.spawned);
-    yield* TestClock.adjust("5 seconds");
-    const failure = yield* Fiber.join(fiber);
     expect(failure.title).toBe("Command failed");
-    expect(failure.message).toBe("Command timed out after 5000ms: dispatch");
-    expect(fake.commands).toHaveLength(1);
-    expect(fake.releases()).toBe(1);
+    expect(failure.message).toBe("Validation Failed (HTTP 422): dispatch");
+    expect(api.requests).toHaveLength(1);
   }),
+);
+
+it.effect("reads the token only when a request needs it", () =>
+  Effect.gen(function* () {
+    const failure = yield* GitHubCommand.run(
+      "dispatch",
+      Api.empty({ endpoint: "endpoint", method: "POST" }),
+    ).pipe(Effect.provide(GitHubCommand.layer()), Effect.flip);
+
+    expect(failure.message).toContain("GH_TOKEN");
+  }).pipe(
+    Effect.provide(NodeServices.layer),
+    Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
+  ),
 );
 
 it.effect(

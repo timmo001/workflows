@@ -1,4 +1,4 @@
-import { Api, type GhError } from "@timmo001/effect-gh";
+import { Api, type GitHubError } from "@timmo001/effect-gh";
 import { Config, Effect, Match, Schema } from "effect";
 import { ActionOutputs } from "../../action/ActionOutputs.js";
 import { Annotations } from "../../action/Annotations.js";
@@ -66,27 +66,27 @@ export const finishStatus = (
     Match.exhaustive,
   );
 
-const toActionFailure = (error: GhError) =>
+const toActionFailure = (error: GitHubError) =>
   new Annotations.ActionFailure({
     title: "GitHub request failed",
     message: Match.value(error).pipe(
       Match.tag(
-        "GhCommandError",
+        "GitHubHttpError",
         (error) =>
-          error.stderr.trim() || `gh exited with code ${error.exitCode}`,
+          `${error.message || "GitHub request failed"} (HTTP ${error.status})`,
+      ),
+      Match.tag("GitHubGraphQLError", (error) =>
+        error.errors.map((entry) => entry.message).join("; "),
       ),
       Match.tag(
-        "GhTimeoutError",
-        (error) => `gh timed out after ${error.timeoutMs}ms`,
+        "GitHubTimeoutError",
+        (error) => `GitHub request timed out after ${error.timeoutMs}ms`,
       ),
       Match.tag(
-        "GhOutputLimitError",
-        (error) => `gh output passed ${error.limitBytes} bytes`,
-      ),
-      Match.tag(
-        "GhPlatformError",
-        "GhDecodeError",
-        "GhInvalidOptionsError",
+        "GitHubNetworkError",
+        "GitHubDecodeError",
+        "GitHubInvalidOptionsError",
+        "GitHubFileError",
         (error) => String(error.cause),
       ),
       Match.exhaustive,

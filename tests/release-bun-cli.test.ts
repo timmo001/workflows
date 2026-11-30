@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { layer } from "@timmo001/effect-gh";
+import { layer as ghLayer } from "@timmo001/effect-gh/cli";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Exit, FileSystem } from "effect";
+import { Effect, Exit, FileSystem, Layer } from "effect";
 import { Annotations } from "../src/action/Annotations.js";
 import {
   architectureProfiles,
@@ -26,10 +26,12 @@ import {
 import {
   commandLayer,
   exec,
+  fakeGitHubApi,
   git,
   inDirectory,
   initRepo,
   platformLayer,
+  restRelease,
   tempDirectory,
   withEnv,
 } from "./support.js";
@@ -41,9 +43,12 @@ const floatApp = {
   packageConfig: ".scripts/linux/nfpm.yaml",
 };
 
-const runStage = (inputs: Inputs) =>
+const runStage = (
+  inputs: Inputs,
+  api: ReturnType<typeof fakeGitHubApi> = fakeGitHubApi(),
+) =>
   Effect.exit(Effect.scoped(run(inputs))).pipe(
-    Effect.provide(layer()),
+    Effect.provide(Layer.mergeAll(ghLayer(), api.layer)),
     Effect.provide(commandLayer),
     Effect.provide(NodeServices.layer),
   );
@@ -417,36 +422,50 @@ const publishFixture = Effect.fn("ReleaseBunCliTest.publishFixture")(function* (
   yield* inDirectory(root);
   yield* withEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
   yield* withEnv("GH_LOG", log);
+  yield* withEnv("GH_REPO", "org/repo");
 
   return { root, sha, log, assets };
 });
+
+const ghScript = `#!/bin/bash
+printf '%s\\n' "$*" >> "$GH_LOG"
+`;
+
+/** A release API that has the release for `tag`, and nothing else. */
+const releaseApi = (tag: string) =>
+  fakeGitHubApi((request) => {
+    if (request.method !== "GET") return { body: restRelease(tag) };
+
+    return request.path === `repos/org/repo/releases/tags/${tag}`
+      ? { body: restRelease(tag) }
+      : { status: 404, body: { message: "Not Found" } };
+  });
 
 describe("release-bun-cli GitHub reconciliation", () => {
   it.effect("uploads to an existing release without editing it", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+      const { sha, log, assets } = yield* publishFixture(ghScript);
+      const api = releaseApi("20260101.0");
 
-      const { sha, log, assets } = yield* publishFixture(
-        `#!/bin/bash
-printf '%s\\n' "$*" >> "$GH_LOG"
-if [[ "$1" == "release" && "$2" == "view" ]]; then
-  printf '{"tagName":"%s"}\\n' "$3"
-fi
-`,
+      const exit = yield* runStage(
+        {
+          stage: "publish-release",
+          assetRoot: assets,
+          releaseVersion: "20260101.0",
+          sourceSha: sha,
+          existingRelease: "true",
+          prerelease: "false",
+        },
+        api,
       );
 
-      const exit = yield* runStage({
-        stage: "publish-release",
-        assetRoot: assets,
-        releaseVersion: "20260101.0",
-        sourceSha: sha,
-        existingRelease: "true",
-        prerelease: "false",
-      });
-
       expect(exit._tag).toBe("Success");
+      expect(
+        api.requests.map(({ method, path }) => `${method} ${path}`),
+      ).toEqual(["GET repos/org/repo/releases/tags/20260101.0"]);
       expect(yield* fs.readFileString(log)).toBe(
-        `release view 20260101.0 --json tagName\nrelease upload 20260101.0 ${assets}/asset.tar.gz --clobber\n`,
+        `release upload 20260101.0 ${assets}/asset.tar.gz --repo org/repo --clobber\n`,
       );
     }).pipe(Effect.provide(platformLayer)),
   );
@@ -454,25 +473,37 @@ fi
   it.effect("creates a prerelease when the tag is absent", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+      const { sha, log, assets } = yield* publishFixture(ghScript);
+      const api = releaseApi("20260101.0");
 
-      const { sha, log, assets } = yield* publishFixture(
-        `#!/bin/bash
-printf '%s\\n' "$*" >> "$GH_LOG"
-`,
+      const exit = yield* runStage(
+        {
+          stage: "publish-release",
+          assetRoot: assets,
+          releaseVersion: "20260101.0",
+          sourceSha: sha,
+          existingRelease: "false",
+          prerelease: "true",
+        },
+        api,
       );
 
-      const exit = yield* runStage({
-        stage: "publish-release",
-        assetRoot: assets,
-        releaseVersion: "20260101.0",
-        sourceSha: sha,
-        existingRelease: "false",
-        prerelease: "true",
-      });
-
       expect(exit._tag).toBe("Success");
-      expect(yield* fs.readFileString(log)).toContain(
-        `release create 20260101.0 ${assets}/asset.tar.gz --title 20260101.0 --notes Rolling release 20260101.0 from commit ${sha}. --target ${sha} --prerelease=true`,
+      expect(api.requests).toEqual([
+        {
+          method: "POST",
+          path: "repos/org/repo/releases",
+          body: {
+            tag_name: "20260101.0",
+            name: "20260101.0",
+            body: `Rolling release 20260101.0 from commit ${sha}.`,
+            target_commitish: sha,
+            prerelease: true,
+          },
+        },
+      ]);
+      expect(yield* fs.readFileString(log)).toBe(
+        `release upload 20260101.0 ${assets}/asset.tar.gz --repo org/repo --clobber\n`,
       );
     }).pipe(Effect.provide(platformLayer)),
   );
@@ -484,30 +515,34 @@ printf '%s\\n' "$*" >> "$GH_LOG"
         const fs = yield* FileSystem.FileSystem;
 
         const { sha, log, assets } = yield* publishFixture(
-          `#!/bin/bash
-printf '%s\\n' "$*" >> "$GH_LOG"
-if [[ "$1" == "release" && "$2" == "view" ]]; then
-  printf '{"tagName":"%s"}\\n' "$3"
-fi
-`,
+          ghScript,
           "20260101.0",
         );
 
-        const exit = yield* runStage({
-          stage: "publish-release",
-          assetRoot: assets,
-          releaseVersion: "20260101.0",
-          sourceSha: sha,
-          existingRelease: "false",
-          prerelease: "false",
-        });
+        const api = releaseApi("20260101.0");
+
+        const exit = yield* runStage(
+          {
+            stage: "publish-release",
+            assetRoot: assets,
+            releaseVersion: "20260101.0",
+            sourceSha: sha,
+            existingRelease: "false",
+            prerelease: "false",
+          },
+          api,
+        );
 
         expect(exit._tag).toBe("Success");
-        const logged = yield* fs.readFileString(log);
-        expect(logged).toContain("release view 20260101.0");
-        expect(logged).toContain("release edit 20260101.0");
-        expect(logged).toContain("--prerelease=false");
-        expect(logged).not.toContain("release create");
+        expect(
+          api.requests.map(({ method, path }) => `${method} ${path}`),
+        ).toEqual([
+          "GET repos/org/repo/releases/tags/20260101.0",
+          "GET repos/org/repo/releases/tags/20260101.0",
+          "PATCH repos/org/repo/releases/1",
+        ]);
+        expect(api.requests[2]?.body).toMatchObject({ prerelease: false });
+        expect(yield* fs.readFileString(log)).toContain("release upload");
       }).pipe(Effect.provide(platformLayer)),
   );
 
@@ -523,17 +558,23 @@ fi
       yield* fs.makeDirectory(assets);
       yield* fs.writeFileString(join(assets, "asset.tar.gz"), "asset\n");
       yield* inDirectory(root);
+      yield* withEnv("GH_REPO", "org/repo");
+      const api = releaseApi("20260101.0");
 
-      const exit = yield* runStage({
-        stage: "publish-release",
-        assetRoot: assets,
-        releaseVersion: "20260101.0",
-        sourceSha: other,
-        existingRelease: "false",
-        prerelease: "true",
-      });
+      const exit = yield* runStage(
+        {
+          stage: "publish-release",
+          assetRoot: assets,
+          releaseVersion: "20260101.0",
+          sourceSha: other,
+          existingRelease: "false",
+          prerelease: "true",
+        },
+        api,
+      );
 
       expect(exit._tag).toBe("Failure");
+      expect(api.requests).toHaveLength(0);
     }).pipe(Effect.provide(platformLayer)),
   );
 });

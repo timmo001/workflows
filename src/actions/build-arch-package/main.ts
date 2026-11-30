@@ -1,7 +1,7 @@
-import { layer } from "@timmo001/effect-gh";
 import { Effect } from "effect";
 import { ActionInputs } from "../../action/ActionInputs.js";
 import { ActionRuntime } from "../../action/ActionRuntime.js";
+import { GitHubCommand } from "../../action/GitHubCommand.js";
 import { Inputs, run } from "./workflow.js";
 
 const program = Effect.gen(function* () {
@@ -22,6 +22,6 @@ const program = Effect.gen(function* () {
 });
 
 ActionRuntime.runAction(
-  program.pipe(Effect.provide(layer())),
+  program.pipe(Effect.provide(GitHubCommand.layer())),
   ActionRuntime.platformLayer,
 );

@@ -1,5 +1,6 @@
 import { Release } from "@timmo001/effect-gh";
-import { Effect, FileSystem, Schema } from "effect";
+import { Release as ReleaseAssets } from "@timmo001/effect-gh/cli";
+import { Config, Effect, FileSystem, Schema } from "effect";
 import { ActionOutputs } from "../../action/ActionOutputs.js";
 import { Annotations } from "../../action/Annotations.js";
 import { GitHubCommand } from "../../action/GitHubCommand.js";
@@ -511,6 +512,14 @@ const publishRelease = Effect.fn("ReleaseBunCli.publishRelease")(function* (
   const sourceSha = yield* requireInput(inputs.sourceSha, "source-sha");
   const label = "publish GitHub release";
 
+  // gh picked these up by itself; the API needs the repository named.
+  const repo = yield* Config.String("GH_REPO").pipe(
+    Config.orElse(() => Config.String("GITHUB_REPOSITORY")),
+    Effect.mapError((error) =>
+      failure(String(error), "Missing GitHub run context"),
+    ),
+  );
+
   const env = {
     ASSET_ROOT: assetRoot,
     EXISTING_RELEASE: inputs.existingRelease ?? "false",
@@ -531,8 +540,8 @@ const publishRelease = Effect.fn("ReleaseBunCli.publishRelease")(function* (
   const upload = Effect.gen(function* () {
     yield* GitHubCommand.run(
       label,
-      Release.upload(
-        { tag: releaseVersion, assets: yield* assets, clobber: true },
+      ReleaseAssets.upload(
+        { repo, tag: releaseVersion, assets: yield* assets, clobber: true },
         { env },
       ),
     );
@@ -541,7 +550,7 @@ const publishRelease = Effect.fn("ReleaseBunCli.publishRelease")(function* (
   if (env.EXISTING_RELEASE === "true") {
     yield* GitHubCommand.run(
       label,
-      Release.view({ tag: releaseVersion, fields: ["tagName"] }, { env }),
+      Release.view({ repo, tag: releaseVersion, fields: ["tagName"] }),
     );
     yield* upload;
 
@@ -567,12 +576,13 @@ const publishRelease = Effect.fn("ReleaseBunCli.publishRelease")(function* (
     // Any failed probe means "create it": a real problem fails the create.
     (yield* GitHubCommand.run(
       label,
-      Release.exists({ tag: releaseVersion }, { env }).pipe(
-        Effect.catchTag("GhCommandError", () => Effect.succeed(false)),
+      Release.exists({ repo, tag: releaseVersion }).pipe(
+        Effect.orElseSucceed(() => false),
       ),
     ));
 
   const settings = {
+    repo,
     tag: releaseVersion,
     target: sourceSha,
     title: releaseVersion,
@@ -581,14 +591,13 @@ const publishRelease = Effect.fn("ReleaseBunCli.publishRelease")(function* (
   };
 
   if (releaseExists) {
-    yield* GitHubCommand.run(label, Release.edit(settings, { env }));
-    yield* upload;
+    yield* GitHubCommand.run(label, Release.edit(settings));
   } else {
-    yield* GitHubCommand.run(
-      label,
-      Release.create({ ...settings, assets: yield* assets }, { env }),
-    );
+    // Creating a release through the API doesn't attach assets.
+    yield* GitHubCommand.run(label, Release.create(settings));
   }
+
+  yield* upload;
 });
 
 export const run = Effect.fn("ReleaseBunCli.run")(function* (inputs: Inputs) {

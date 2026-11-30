@@ -1,8 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { layer } from "@timmo001/effect-gh";
 import { join } from "node:path";
 import { Effect, Exit, FileSystem } from "effect";
+import { GitHubCommand } from "../src/action/GitHubCommand.js";
 import {
   dispatchPayload,
   provenance,
@@ -223,7 +223,7 @@ ${sourcePolicyScript}`,
     ({ inputs, message }) =>
       Effect.gen(function* () {
         const error = yield* Effect.flip(Effect.scoped(run(inputs))).pipe(
-          Effect.provide(layer()),
+          Effect.provide(GitHubCommand.layer()),
           Effect.provide(commandLayer),
           Effect.provide(NodeServices.layer),
         );
@@ -251,7 +251,7 @@ const validateFixture = (root: string) =>
           }),
         ),
       ).pipe(
-        Effect.provide(layer()),
+        Effect.provide(GitHubCommand.layer()),
         Effect.provide(commandLayer),
         Effect.provide(NodeServices.layer),
       ),

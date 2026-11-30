@@ -1,4 +1,4 @@
-import { Release } from "@timmo001/effect-gh";
+import { Release } from "@timmo001/effect-gh/cli";
 import { Effect, FileSystem, Schema } from "effect";
 import { createHash } from "node:crypto";
 import { basename, join } from "node:path";

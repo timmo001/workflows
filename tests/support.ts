@@ -1,5 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
-import { Effect, FileSystem, Layer } from "effect";
+import { layerHttpClient } from "@timmo001/effect-gh";
+import { Effect, FileSystem, Layer, Predicate, Redacted, Schema } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { CommandExecutor } from "../src/services/CommandExecutor.js";
 
 // Keep the developer's global and system git config (such as tag.gpgsign) out
@@ -63,6 +65,84 @@ export const withEnv = (name: string, value: string) =>
 
 export const git = (args: readonly string[], cwd: string) =>
   exec("git", args, { cwd }).pipe(Effect.map((output) => output.trim()));
+
+/** A REST request as the fake GitHub API saw it. */
+export interface ApiRequest {
+  readonly method: string;
+  /** The path and query without the leading slash. */
+  readonly path: string;
+  readonly body: Schema.Json | undefined;
+}
+
+/** The fake GitHub API's answer: a status, 200 by default, and a JSON body. */
+export interface ApiResponse {
+  readonly status?: number;
+  readonly body?: Schema.Json;
+}
+
+const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
+
+/** The effect-gh REST API over a fake HTTP client that records each request. */
+export const fakeGitHubApi = (
+  answer: (request: ApiRequest) => ApiResponse = () => ({
+    status: 404,
+    body: { message: "Not Found" },
+  }),
+) => {
+  const requests: ApiRequest[] = [];
+
+  const client = HttpClient.make((request, url) =>
+    Effect.sync(() => {
+      const body = request.body;
+
+      const recorded: ApiRequest = {
+        method: request.method,
+        path: `${url.pathname.replace(/^\//, "")}${url.search}`,
+        body: Predicate.isTagged(body, "Uint8Array")
+          ? decodeJson(new TextDecoder().decode(body.body))
+          : undefined,
+      };
+
+      requests.push(recorded);
+      const response = answer(recorded);
+
+      return HttpClientResponse.fromWeb(
+        request,
+        new Response(JSON.stringify(response.body ?? {}), {
+          status: response.status ?? 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    }),
+  );
+
+  return {
+    requests,
+    layer: layerHttpClient({ token: Redacted.make("test-token") }).pipe(
+      Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+    ),
+  };
+};
+
+/** A release as the REST API returns it. */
+export const restRelease = (tag: string) => ({
+  id: 1,
+  node_id: "RE_1",
+  tag_name: tag,
+  name: tag,
+  html_url: `https://github.com/org/repo/releases/tag/${tag}`,
+  url: "https://api.github.com/repos/org/repo/releases/1",
+  upload_url: "https://uploads.github.com/repos/org/repo/releases/1/assets",
+  tarball_url: null,
+  zipball_url: null,
+  author: { node_id: "U_1", login: "org" },
+  draft: false,
+  prerelease: false,
+  target_commitish: "main",
+  created_at: "2026-01-01T00:00:00Z",
+  published_at: "2026-01-01T00:00:00Z",
+  assets: [],
+});
 
 export const initRepo = Effect.fn("Test.initRepo")(function* (root: string) {
   yield* git(["init", "-b", "main"], root);
