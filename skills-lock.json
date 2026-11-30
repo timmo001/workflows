@@ -26,11 +26,11 @@
     },
     "effect-gh": {
       "source": "timmo001/effect-gh",
-      "ref": "a9ca545a7dc82f3fc6b0b38335492fb04e0881a4",
-      "commit": "a9ca545a7dc82f3fc6b0b38335492fb04e0881a4",
+      "ref": "2fa834163fb73d2e27a4798d4a8c4e43b69fe8e7",
+      "commit": "2fa834163fb73d2e27a4798d4a8c4e43b69fe8e7",
       "sourceType": "github",
       "skillPath": "skills/effect-gh/SKILL.md",
-      "computedHash": "d3b93a57e67fcc878c91d1ad45b18f22889bcb8568af86005a342b35bb1e48e7",
+      "computedHash": "fe15d7ffc76677bf7a267bac8e31e38a204f63c0dafc37d2f5768c0e2ec5aed4",
       "installMode": "copy"
     },
     "effect-service-design": {
