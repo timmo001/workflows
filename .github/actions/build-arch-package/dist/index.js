@@ -1,34 +1,40 @@
+var __defProp = Object.defineProperty;
+var __returnValue = (v) => v;
+function __exportSetter(name, newValue) {
+  this[name] = __returnValue.bind(null, newValue);
+}
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, {
+      get: all[name],
+      enumerable: true,
+      configurable: true,
+      set: __exportSetter.bind(all, name)
+    });
+};
+
+// node_modules/effect/dist/PathFilter.js
+var exports_PathFilter = {};
+__export(exports_PathFilter, {
+  concat: () => concat,
+  empty: () => empty7,
+  exclude: () => exclude,
+  excludes: () => excludes,
+  fromInput: () => fromInput3,
+  include: () => include,
+  isPathFilter: () => isPathFilter,
+  make: () => make20,
+  match: () => match6,
+  restrict: () => restrict,
+  select: () => select
+});
+
 // node_modules/effect/dist/Pipeable.js
 var pipeArguments = (self, args) => {
-  switch (args.length) {
-    case 0:
-      return self;
-    case 1:
-      return args[0](self);
-    case 2:
-      return args[1](args[0](self));
-    case 3:
-      return args[2](args[1](args[0](self)));
-    case 4:
-      return args[3](args[2](args[1](args[0](self))));
-    case 5:
-      return args[4](args[3](args[2](args[1](args[0](self)))));
-    case 6:
-      return args[5](args[4](args[3](args[2](args[1](args[0](self))))));
-    case 7:
-      return args[6](args[5](args[4](args[3](args[2](args[1](args[0](self)))))));
-    case 8:
-      return args[7](args[6](args[5](args[4](args[3](args[2](args[1](args[0](self))))))));
-    case 9:
-      return args[8](args[7](args[6](args[5](args[4](args[3](args[2](args[1](args[0](self)))))))));
-    default: {
-      let ret = self;
-      for (let i = 0, len = args.length;i < len; i++) {
-        ret = args[i](ret);
-      }
-      return ret;
-    }
-  }
+  let ret = self;
+  for (let i = 0;i < args.length; i++)
+    ret = args[i](ret);
+  return ret;
 };
 var Prototype = {
   pipe() {
@@ -43,11 +49,6 @@ var Class = /* @__PURE__ */ function() {
 
 // node_modules/effect/dist/Function.js
 var dual = function(arity, body) {
-  if (typeof arity === "function") {
-    return function() {
-      return arity(arguments) ? body.apply(this, arguments) : (self) => body(self, ...arguments);
-    };
-  }
   switch (arity) {
     case 0:
     case 1:
@@ -70,17 +71,14 @@ var dual = function(arity, body) {
           return body(self, a, b);
         };
       };
-    default:
-      return function() {
-        if (arguments.length >= arity) {
-          return body.apply(this, arguments);
-        }
-        const args = arguments;
-        return function(self) {
-          return body(self, ...args);
-        };
-      };
   }
+  return function() {
+    if (typeof arity === "function" ? arity(arguments) : arguments.length >= arity) {
+      return body.apply(this, arguments);
+    }
+    const args = Array.prototype.slice.call(arguments);
+    return (self) => body(self, ...args);
+  };
 };
 var identity = (a) => a;
 var constant = (value) => () => value;
@@ -705,9 +703,9 @@ function safeGet(input, key) {
 }
 function formatJson(input, options) {
   const ancestors = [];
-  const sources = new WeakMap;
+  let sources;
   return JSON.stringify(input, function(key, value) {
-    const original = Object.getOwnPropertyDescriptor(sources.get(this) ?? this, key)?.value;
+    const original = Object.getOwnPropertyDescriptor(sources?.get(this) ?? this, key)?.value;
     const redacted = hasProperty(original, symbolRedactable) ? redact(original) : redact(value);
     if (typeof redacted === "bigint") {
       return format(redacted);
@@ -734,14 +732,17 @@ function formatJson(input, options) {
       return current;
     }
     const view = redactingView(current);
-    sources.set(view, current);
+    (sources ??= new WeakMap).set(view, current);
     ancestors.push(view);
     return view;
   }, options?.space) ?? "null";
 }
+var lookupGetter = Object.prototype.__lookupGetter__;
 function hasGetter(object) {
-  for (const key of Object.getOwnPropertyNames(object)) {
-    if (Object.getOwnPropertyDescriptor(object, key)?.get !== undefined) {
+  const keys = Object.getOwnPropertyNames(object);
+  for (let i = 0;i < keys.length; i++) {
+    const getter = lookupGetter !== undefined ? lookupGetter.call(object, keys[i]) : Object.getOwnPropertyDescriptor(object, keys[i])?.get;
+    if (getter !== undefined) {
       return true;
     }
   }
@@ -1059,8 +1060,8 @@ var causeCombine = /* @__PURE__ */ dual(2, (self, that) => {
   } else if (that.reasons.length === 0) {
     return self;
   }
-  const newCause = new CauseImpl(dedupeReasons(self.reasons, that.reasons));
-  return equals(self, newCause) ? self : newCause;
+  const reasons = dedupeReasons(self.reasons, that.reasons);
+  return reasons.length === self.reasons.length && reasons.every((reason, i) => reason === self.reasons[i]) ? self : new CauseImpl(reasons);
 });
 var causeAddInterrupts = (self, interrupts) => {
   const reasons = self.reasons.slice();
@@ -1097,11 +1098,10 @@ class Die extends ReasonBase {
   }
 }
 var causeDie = (defect) => new CauseImpl([new Die(defect)]);
-var contextMaker = {};
-var causeAnnotateMap = (self, annotations, options, context) => {
+var causeAnnotateMap = (self, annotations, options) => {
   if (annotations.size === 0)
     return self;
-  return new CauseImpl(self.reasons.map((f) => f.annotate === ReasonBase.prototype.annotate ? annotateReasonMap(f, annotations, options) : f.annotate(context ?? contextMaker.makeUnsafe(annotations), options)));
+  return new CauseImpl(self.reasons.map((f) => annotateReasonMap(f, annotations, options)));
 };
 var isFailReason = (self) => self._tag === "Fail";
 var isDieReason = (self) => self._tag === "Die";
@@ -1184,13 +1184,20 @@ var StackTraceKey = "effect/Cause/StackTrace";
 var InterruptorStackTrace = {
   key: "effect/Cause/InterruptorStackTrace"
 };
+var needsStackFrame = (cause) => {
+  for (let i = 0;i < cause.reasons.length; i++) {
+    if (!cause.reasons[i].annotations.has(StackTraceKey))
+      return true;
+  }
+  return false;
+};
 var exitFailCause = /* @__PURE__ */ makeExit({
   op: "Failure",
   prop: "cause",
   [evaluate](fiber) {
     let cause = this[args];
     let annotated = false;
-    if (fiber.cache.stackFrame) {
+    if (fiber.cache.stackFrame && needsStackFrame(cause)) {
       cause = causeAnnotateMap(cause, new Map([[StackTraceKey, fiber.cache.stackFrame]]));
       annotated = true;
     }
@@ -1312,12 +1319,13 @@ var CurrentStackFrameKey = "effect/References/CurrentStackFrame";
 var CurrentLogLevelKey = "effect/References/CurrentLogLevel";
 var MinimumLogLevelKey = "effect/References/MinimumLogLevel";
 var FiberRuntimeMetricsKey = "effect/Metric/FiberRuntimeMetrics";
+var SupervisorKey = "effect/Supervisor";
 var defaultMaxOpsBeforeYield = 2048;
 var defaultPreventSchedulerYield = false;
 var defaultTracerEnabled = true;
 var defaultCurrentLogLevel = "Info";
 var defaultMinimumLogLevel = "Info";
-var runtimeKeys = [SchedulerKey, TracerKey, TracerEnabledKey, ParentSpanKey, CurrentLogLevelKey, MinimumLogLevelKey, CurrentStackFrameKey, FiberRuntimeMetricsKey, MaxOpsBeforeYieldKey, PreventSchedulerYieldKey];
+var runtimeKeys = [SchedulerKey, TracerKey, TracerEnabledKey, ParentSpanKey, CurrentLogLevelKey, MinimumLogLevelKey, CurrentStackFrameKey, FiberRuntimeMetricsKey, SupervisorKey, MaxOpsBeforeYieldKey, PreventSchedulerYieldKey];
 var fiberCachedKeys = /* @__PURE__ */ new Set(runtimeKeys);
 
 // node_modules/effect/dist/Equivalence.js
@@ -1575,7 +1583,7 @@ var TypeId3 = "~effect/Context";
 var FlattenAfterBaseHits = 8;
 var makeFlat = (cacheRoot, base, maxDepth) => {
   const self = Object.create(Proto);
-  self.cacheRoot = cacheRoot ?? self;
+  self.cacheRoot = cacheRoot ?? {};
   self.base = base;
   self.depth = 0;
   self.maxDepth = maxDepth;
@@ -1583,7 +1591,7 @@ var makeFlat = (cacheRoot, base, maxDepth) => {
 };
 var makeOverlay = (cacheRoot, base, overlay, depth, maxDepth) => {
   const self = Object.create(OverlayProto);
-  self.cacheRoot = cacheRoot ?? self;
+  self.cacheRoot = cacheRoot ?? {};
   self.base = base;
   self.overlay = overlay;
   self.depth = depth;
@@ -1598,6 +1606,33 @@ var applyOverlays = (map, overlay) => {
   applyOverlays(map, overlay.parent);
   map.set(overlay.key, overlay.value);
 };
+var replaceOverlay = (overlay, key, value) => {
+  let target = overlay;
+  while (target !== undefined && target.key !== key)
+    target = target.parent;
+  if (target === undefined)
+    return;
+  const replaced = {
+    key,
+    value,
+    parent: target.parent
+  };
+  let head;
+  let tail;
+  for (let node = overlay;node !== target; node = node.parent) {
+    const copy = {
+      key: node.key,
+      value: node.value,
+      parent: replaced
+    };
+    if (tail === undefined)
+      head = copy;
+    else
+      tail.parent = copy;
+    tail = copy;
+  }
+  return head ?? replaced;
+};
 var flatten = (self) => {
   if (self._flat)
     return self._flat;
@@ -1607,10 +1642,11 @@ var flatten = (self) => {
   applyOverlays(map, self.overlay);
   return self._flat = map;
 };
-var withFlat = (self, f) => {
-  const map = new Map(self.mapUnsafe);
-  f(map);
-  return makeFlat(undefined, map, self.maxDepth);
+var copyMap = (self) => {
+  const map = new Map(self._flat ?? self.base);
+  if (!self._flat)
+    applyOverlays(map, self.overlay);
+  return map;
 };
 var notFound = /* @__PURE__ */ Symbol();
 var lookup = (self, key) => {
@@ -1639,7 +1675,6 @@ var makeUnsafe = (mapUnsafe, options) => {
   const maxDepth = options?.maxDepth;
   return makeFlat(undefined, mapUnsafe, Number.isInteger(maxDepth) && maxDepth >= 0 ? maxDepth : 8);
 };
-contextMaker.makeUnsafe = (mapUnsafe) => makeFlat(undefined, mapUnsafe, 8);
 var Proto = {
   get mapUnsafe() {
     return this.base;
@@ -1693,10 +1728,12 @@ var add = /* @__PURE__ */ dual(3, (self, key, service) => addUnsafe(self, key.ke
 var addUnsafe = (self, key, service) => {
   const impl = self;
   const cacheRoot = fiberCachedKeys.has(key) ? undefined : impl.cacheRoot;
+  const overlay = replaceOverlay(impl.overlay, key, service);
+  if (overlay !== undefined) {
+    return makeOverlay(cacheRoot, impl.base, overlay, impl.depth, impl.maxDepth);
+  }
   if (impl.depth >= impl.maxDepth) {
-    const map = new Map(impl._flat ?? impl.base);
-    if (!impl._flat)
-      applyOverlays(map, impl.overlay);
+    const map = copyMap(impl);
     map.set(key, service);
     return makeFlat(cacheRoot, map, impl.maxDepth);
   }
@@ -1732,8 +1769,14 @@ var getReferenceUnsafe = (self, ref) => {
   const value = lookup(self, ref.key);
   return value === notFound ? getDefaultValue(ref) : value;
 };
+var ServiceNotFoundErrorTypeId = "~effect/Context/ServiceNotFoundError";
 var serviceNotFoundError = (service) => {
-  const error = new Error(`Service not found${service.key ? `: ${String(service.key)}` : ""}`);
+  const error = Object.assign(new Error(`Service not found${service.key ? `: ${service.key}` : ""}`), {
+    key: service.key
+  });
+  Object.defineProperty(error, ServiceNotFoundErrorTypeId, {
+    value: ServiceNotFoundErrorTypeId
+  });
   if (error.stack) {
     const lines = error.stack.split(`
 `);
@@ -1750,11 +1793,39 @@ var getOption = /* @__PURE__ */ dual(2, (self, service) => {
   return isReference(service) ? some2(getDefaultValue(service)) : none2();
 });
 var merge = /* @__PURE__ */ dual(2, (self, that) => {
-  if (self.mapUnsafe.size === 0)
+  const impl = self;
+  if (impl.overlay === undefined && impl.base.size === 0)
     return that;
-  if (that.mapUnsafe.size === 0)
+  const right = that.mapUnsafe;
+  if (right.size === 0)
     return self;
-  return withFlat(self, (map) => that.mapUnsafe.forEach((value, key) => map.set(key, value)));
+  let cacheRoot = isContext(impl.cacheRoot) ? undefined : impl.cacheRoot;
+  right.forEach((_, key) => {
+    if (fiberCachedKeys.has(key))
+      cacheRoot = undefined;
+  });
+  if (right.size <= impl.maxDepth) {
+    const entries = new Map;
+    applyOverlays(entries, impl.overlay);
+    right.forEach((value, key) => entries.set(key, value));
+    let overlay;
+    for (const [key, value] of entries) {
+      if (entries.size > impl.maxDepth || impl.base.has(key)) {
+        overlay = undefined;
+        break;
+      }
+      overlay = {
+        key,
+        value,
+        parent: overlay
+      };
+    }
+    if (overlay)
+      return makeOverlay(cacheRoot, impl.base, overlay, entries.size, impl.maxDepth);
+  }
+  const map = copyMap(impl);
+  right.forEach((value, key) => map.set(key, value));
+  return makeFlat(cacheRoot, map, impl.maxDepth);
 });
 var mergeAll = (...ctxs) => {
   const map = new Map;
@@ -1833,15 +1904,6 @@ var constEmptyIterator = {
 
 // node_modules/effect/dist/Record.js
 var has = /* @__PURE__ */ dual(2, (self, key) => Object.hasOwn(self, key));
-var map2 = /* @__PURE__ */ dual(2, (self, f) => {
-  const out = {
-    ...self
-  };
-  for (const key of keys(self)) {
-    assignProperty(out, key, f(self[key], key));
-  }
-  return out;
-});
 var keys = (self) => Object.keys(self);
 var isSubrecordBy = (equivalence) => dual(2, (self, that) => {
   for (const key of keys(self)) {
@@ -1873,7 +1935,7 @@ var sort = /* @__PURE__ */ dual(2, (self, O) => {
 });
 var empty2 = () => [];
 var of = (a) => [a];
-var map3 = /* @__PURE__ */ dual(2, (self, f) => self.map(f));
+var map2 = /* @__PURE__ */ dual(2, (self, f) => self.map(f));
 var makeEquivalence3 = Array_;
 
 // node_modules/effect/dist/Duration.js
@@ -2228,10 +2290,30 @@ var setMicrotask = (f) => {
     cancelled = true;
   };
 };
-var setTimer = "setImmediate" in globalThis ? (f) => {
+var postTask = (scheduler, f) => {
+  let cancelled = false;
+  scheduler.postTask(() => {
+    if (cancelled)
+      return;
+    try {
+      f();
+    } catch (error) {
+      setTimeout(() => {
+        throw error;
+      }, 0);
+    }
+  });
+  return () => {
+    cancelled = true;
+  };
+};
+var setTimer = typeof globalThis.setImmediate === "function" ? (f) => {
   const timer = globalThis.setImmediate(f);
   return () => globalThis.clearImmediate(timer);
 } : (f) => {
+  const scheduler = globalThis.scheduler;
+  if (typeof scheduler?.postTask === "function")
+    return postTask(scheduler, f);
   const timer = setTimeout(f, 0);
   return () => clearTimeout(timer);
 };
@@ -2242,33 +2324,6 @@ var setImmediate2 = (f) => {
     return setMicrotask(f);
   }
 };
-
-class PriorityBuckets {
-  buckets = [];
-  scheduleTask(task, priority) {
-    const buckets = this.buckets;
-    const len = buckets.length;
-    let bucket;
-    let index = 0;
-    for (;index < len; index++) {
-      if (buckets[index][0] > priority)
-        break;
-      bucket = buckets[index];
-    }
-    if (bucket && bucket[0] === priority) {
-      bucket[1].push(task);
-    } else if (index === len) {
-      buckets.push([priority, [task]]);
-    } else {
-      buckets.splice(index, 0, [priority, [task]]);
-    }
-  }
-  drain() {
-    const buckets = this.buckets;
-    this.buckets = [];
-    return buckets;
-  }
-}
 
 class MixedScheduler {
   executionMode;
@@ -2286,24 +2341,33 @@ class MixedScheduler {
 }
 
 class MixedSchedulerDispatcher {
-  tasks = /* @__PURE__ */ new PriorityBuckets;
+  buckets = [];
   running = undefined;
   setImmediate;
-  constructor(setImmediateFn = setImmediate2) {
+  constructor(setImmediateFn) {
     this.setImmediate = setImmediateFn;
   }
   scheduleTask(task, priority) {
-    this.tasks.scheduleTask(task, priority);
-    if (this.running === undefined) {
-      this.running = this.setImmediate(this.afterScheduled);
+    const buckets = this.buckets;
+    let index = 0;
+    while (index < buckets.length && buckets[index][0] < priority)
+      index++;
+    if (index === buckets.length) {
+      buckets.push([priority, [task]]);
+    } else if (buckets[index][0] === priority) {
+      buckets[index][1].push(task);
+    } else {
+      buckets.splice(index, 0, [priority, [task]]);
     }
+    this.running ??= this.setImmediate(this.afterScheduled);
   }
   afterScheduled = () => {
     this.running = undefined;
     this.runTasks();
   };
   runTasks() {
-    const buckets = this.tasks.drain();
+    const buckets = this.buckets;
+    this.buckets = [];
     for (let i = 0;i < buckets.length; i++) {
       const toRun = buckets[i][1];
       for (let j = 0;j < toRun.length; j++) {
@@ -2312,11 +2376,9 @@ class MixedSchedulerDispatcher {
     }
   }
   flush() {
-    while (this.tasks.buckets.length > 0) {
-      if (this.running !== undefined) {
-        this.running();
-        this.running = undefined;
-      }
+    while (this.buckets.length > 0) {
+      this.running?.();
+      this.running = undefined;
       this.runTasks();
     }
   }
@@ -2795,7 +2857,7 @@ var captureAsyncContext = () => AsyncResource === undefined ? undefined : new As
 var getCurrentFiber = () => globalThis[currentFiberTypeId];
 
 class FiberImpl {
-  constructor(context, interruptible = true) {
+  constructor(context, interruptible = true, parent) {
     this.setContext(context);
     this.id = ++nextFiberId;
     this.currentOpCount = 0;
@@ -2812,6 +2874,8 @@ class FiberImpl {
     this._parent = undefined;
     this._asyncContext = undefined;
     this.cache.runtimeMetrics?.recordFiberStart(this.context);
+    this.supervisor = this.cache.supervisor;
+    this.supervisor?.onStart(this, parent);
   }
   get [FiberTypeId]() {
     return fiberVariance;
@@ -2867,11 +2931,19 @@ class FiberImpl {
     } else if (this._asyncContext !== undefined) {
       const asyncContext = this._asyncContext;
       this._asyncContext = undefined;
+      let entered = false;
       try {
-        return asyncContext.runInAsyncScope(this.evaluate, this, effect);
+        return asyncContext.runInAsyncScope(() => {
+          entered = true;
+          return this.evaluate(effect);
+        });
+      } catch (error) {
+        if (entered)
+          throw error;
       } finally {
         asyncContext.emitDestroy();
       }
+      return this.evaluate(effect);
     } else if (this._yielded !== undefined) {
       const yielded = this._yielded;
       this._yielded = undefined;
@@ -2888,11 +2960,12 @@ class FiberImpl {
       return this.evaluate(interruptChildren);
     }
     this._exit = exit;
-    this.cache.runtimeMetrics?.recordFiberEnd(this.context, this._exit);
+    this.cache.runtimeMetrics?.recordFiberEnd(this.context, exit);
     if (this._parent) {
       this._parent._children?.delete(this);
       this._parent = undefined;
     }
+    this.supervisor?.onEnd(this, exit);
     if (this._observers !== undefined) {
       const observers = this._observers;
       this._observers = undefined;
@@ -2900,7 +2973,6 @@ class FiberImpl {
         observers[i](exit);
       }
     }
-    this._stack.length = 0;
     this._children = undefined;
     this.context = empty();
     const cache = this.cache;
@@ -2953,6 +3025,7 @@ class FiberImpl {
           }
         } catch (error) {
           if (!hasProperty(current, evaluate)) {
+            this._stack.length = 0;
             return exitDie(`Fiber.runLoop: Not a valid effect: ${String(current)}`);
           }
           current = exitDie(error);
@@ -2995,9 +3068,9 @@ class FiberImpl {
     this._yielded = value;
     return Yield;
   }
-  yieldNow(effect, priority = 0, automatic = false) {
+  yieldNow(effect, priority = 0, automatic = false, dispatcher = this.currentDispatcher) {
     let resumed = false;
-    this.currentDispatcher.scheduleTask(() => {
+    dispatcher.scheduleTask(() => {
       if (resumed)
         return;
       this._autoYielded = automatic;
@@ -3019,7 +3092,7 @@ class FiberImpl {
     if (previous !== undefined && hasSameCache(previous, context))
       return;
     const root = context.cacheRoot;
-    const cache = root._fiberCache ??= makeFiberContextCache(context);
+    const cache = root._fiberCache ??= deriveFiberContextCache(previous, context) ?? makeFiberContextCache(context);
     if (this.cache?.scheduler !== cache.scheduler) {
       this._dispatcher = undefined;
     }
@@ -3030,6 +3103,22 @@ class FiberImpl {
     return span?._tag === "Span" ? span : undefined;
   }
 }
+var deriveFiberContextCache = (previous, context) => {
+  const overlay = context.overlay;
+  const cache = previous?.cacheRoot._fiberCache;
+  if (cache === undefined || overlay === undefined || overlay.parent !== previous.overlay || context.base !== previous.base)
+    return;
+  if (overlay.key === ParentSpanKey)
+    return {
+      ...cache,
+      span: overlay.value
+    };
+  if (overlay.key === CurrentStackFrameKey)
+    return {
+      ...cache,
+      stackFrame: overlay.value
+    };
+};
 var makeFiberContextCache = (context) => {
   const get = (key) => getOrUndefinedUnsafe(context, key);
   const currentTracer = get(TracerKey);
@@ -3043,6 +3132,7 @@ var makeFiberContextCache = (context) => {
     minimumLogLevel: get(MinimumLogLevelKey) ?? defaultMinimumLogLevel,
     stackFrame: get(CurrentStackFrameKey),
     runtimeMetrics: get(FiberRuntimeMetricsKey),
+    supervisor: get(SupervisorKey),
     maxOpsBeforeYield: get(MaxOpsBeforeYieldKey) ?? defaultMaxOpsBeforeYield,
     preventYield: get(PreventSchedulerYieldKey) ?? defaultPreventSchedulerYield
   };
@@ -3076,44 +3166,45 @@ var fiberAwait = (self) => {
   const impl = self;
   if (impl._exit)
     return succeed3(impl._exit);
-  return callback((resume) => {
+  return callbackNoSignal((resume) => {
     if (impl._exit)
       return resume(succeed3(impl._exit));
     return sync(self.addObserver((exit) => resume(succeed3(exit))));
-  });
+  }, impl);
 };
-var fiberAwaitAll = (self) => callback((resume) => {
-  const iter = self[Symbol.iterator]();
-  const exits = [];
-  let cancel = undefined;
-  function loop() {
-    let result = iter.next();
-    while (!result.done) {
-      if (result.value._exit) {
-        exits.push(result.value._exit);
-        result = iter.next();
-        continue;
+var fiberAwaitAll = (self) => suspend(() => {
+  const fibers = Array.from(self);
+  return callbackNoSignal((resume) => {
+    const exits = [];
+    let cancel = undefined;
+    function loop() {
+      while (exits.length < fibers.length) {
+        const fiber = fibers[exits.length];
+        if (fiber._exit) {
+          exits.push(fiber._exit);
+          continue;
+        }
+        cancel = fiber.addObserver((exit) => {
+          exits.push(exit);
+          loop();
+        });
+        return;
       }
-      cancel = result.value.addObserver((exit) => {
-        exits.push(exit);
-        loop();
-      });
-      return;
+      resume(succeed3(exits));
     }
-    resume(succeed3(exits));
-  }
-  loop();
-  return sync(() => cancel?.());
+    loop();
+    return sync(() => cancel?.());
+  }, fibers);
 });
 var fiberJoin = (self) => {
   const impl = self;
   if (impl._exit)
     return impl._exit;
-  return callback((resume) => {
+  return callbackNoSignal((resume) => {
     if (impl._exit)
       return resume(impl._exit);
     return sync(self.addObserver(resume));
-  });
+  }, impl);
 };
 var fiberInterrupt = (self) => withFiber((fiber) => fiberInterruptAs(self, fiber.id));
 var fiberInterruptAs = /* @__PURE__ */ dual((args) => hasProperty(args[0], FiberTypeId), (self, fiberId, annotations) => withFiber((parent) => {
@@ -3218,27 +3309,28 @@ var callbackOptions = /* @__PURE__ */ function() {
       if (yielded !== false)
         return yielded;
       yielded = true;
+      fiber.supervisor?.onBlock(fiber, this.blockedOn);
       fiber.yieldWith(() => {
         resumed = true;
+        fiber.supervisor?.onUnblock(fiber);
       });
-      if (controller === undefined && onCancel === undefined) {
-        return Yield;
-      }
-      fiber._stack.push(asyncFinalizer(() => {
-        resumed = true;
-        controller?.abort();
+      const cancel = controller === undefined ? onCancel : suspend(() => {
+        controller.abort();
         return onCancel ?? exitVoid;
-      }));
+      });
+      if (cancel !== undefined)
+        fiber._stack.push(asyncFinalizer(cancel));
       return Yield;
     }
   });
-  const AsyncImpl = function(register, withSignal) {
+  const AsyncImpl = function(register, withSignal, blockedOn) {
     this.register = register;
     this.withSignal = withSignal;
+    this.blockedOn = blockedOn;
   };
   AsyncImpl.prototype = Proto;
-  return function(register, withSignal) {
-    return new AsyncImpl(register, withSignal);
+  return function(register, withSignal, blockedOn) {
+    return new AsyncImpl(register, withSignal, blockedOn);
   };
 }();
 var asyncFinalizer = /* @__PURE__ */ makePrimitive({
@@ -3250,11 +3342,16 @@ var asyncFinalizer = /* @__PURE__ */ makePrimitive({
     }
   },
   [contE](cause, _fiber) {
-    return hasInterrupts(cause) ? flatMap2(combineFinalizerCause(exitFailCause(cause), this[args]()), () => failCause(cause)) : failCause(cause);
+    return hasInterrupts(cause) ? new ContImpl(combineFinalizerCause(exitFailCause(cause), this[args]), returnPayload, failCause(cause)) : failCause(cause);
   }
 });
-var callback = (register) => callbackOptions(register, register.length >= 2);
-var never = /* @__PURE__ */ callback(constVoid);
+var callback = (register, options) => callbackOptions(register, register.length >= 2, options?.blockedOn);
+var callbackNoSignal = (register, blockedOn) => callbackOptions(register, false, blockedOn);
+var never = /* @__PURE__ */ (() => {
+  const self = /* @__PURE__ */ callback(constVoid);
+  self.blockedOn = self;
+  return self;
+})();
 var gen = (...args) => {
   if (args.length === 1) {
     const body = args[0];
@@ -3268,10 +3365,10 @@ var fnUntraced = (bodyOrOptions, ...pipeables) => {
   const body = fnBody(bodyOrOptions, pipeables);
   const fn = pipeables.length === 0 ? function() {
     return suspend(() => fromIteratorUnsafe(body.apply(this, arguments)));
-  } : function() {
-    let effect = suspend(() => fromIteratorUnsafe(body.apply(this, arguments)));
+  } : function(...args) {
+    let effect = suspend(() => fromIteratorUnsafe(body.apply(this, args)));
     for (let i = 0;i < pipeables.length; i++) {
-      effect = pipeables[i](effect, ...arguments);
+      effect = pipeables[i](effect, ...args);
     }
     return effect;
   };
@@ -3284,8 +3381,9 @@ var defineFunctionLength = (length, fn) => Object.defineProperty(fn, "length", {
 var fnStackCleaner = /* @__PURE__ */ makeStackCleaner(2);
 var fn = function() {
   const nameFirst = typeof arguments[0] === "string";
+  const curried = nameFirst || arguments.length === 1 && typeof arguments[0] === "object";
   const name = nameFirst ? arguments[0] : "Effect.fn";
-  const spanOptions = nameFirst ? arguments[1] : undefined;
+  const options = nameFirst ? arguments[1] : curried ? arguments[0] : undefined;
   const prevLimit = getStackTraceLimit();
   let defError;
   if (prevLimit !== 0) {
@@ -3293,27 +3391,29 @@ var fn = function() {
     defError = new globalThis.Error;
     setStackTraceLimit(prevLimit);
   }
-  if (nameFirst) {
-    return (body, ...pipeables) => makeFn(name, body, defError, pipeables, nameFirst, spanOptions);
+  if (curried) {
+    return (body, ...pipeables) => makeFn(name, body, defError, pipeables, nameFirst, options);
   }
-  return makeFn(name, arguments[0], defError, Array.prototype.slice.call(arguments, 1), nameFirst, spanOptions);
+  return makeFn(name, arguments[0], defError, Array.prototype.slice.call(arguments, 1), nameFirst, options);
 };
-var makeFn = (name, bodyOrOptions, defError, pipeables, addSpan, spanOptions) => {
+var makeFn = (name, bodyOrOptions, defError, pipeables, addSpan, options) => {
   const body = fnBody(bodyOrOptions, pipeables);
   const definitionName = `${name} (definition)`;
   const definitionStack = defError ? fnStackCleaner(() => defError.stack) : constUndefined;
+  const definitionFrame = (prev) => ({
+    name: definitionName,
+    stack: definitionStack,
+    parent: prev
+  });
   const makeCallFrame = (callError) => (prev) => ({
     name,
     stack: callError ? fnStackCleaner(() => callError.stack) : constUndefined,
-    parent: {
-      name: definitionName,
-      stack: definitionStack,
-      parent: prev
-    }
+    parent: definitionFrame(prev)
   });
+  const captureCallSite = options?.captureStackTrace !== false;
   return defineFunctionLength(body.length, function(...args) {
     let result = suspend(() => {
-      const iter = body.apply(this, arguments);
+      const iter = body.apply(this, args);
       return isEffect(iter) ? iter : fromIteratorUnsafe(iter);
     });
     for (let i = 0;i < pipeables.length; i++) {
@@ -3322,24 +3422,28 @@ var makeFn = (name, bodyOrOptions, defError, pipeables, addSpan, spanOptions) =>
     if (!isEffect(result)) {
       return result;
     }
-    const prevLimit = getStackTraceLimit();
-    let callError;
-    if (prevLimit !== 0) {
-      setStackTraceLimit(2);
-      callError = new globalThis.Error;
-      setStackTraceLimit(prevLimit);
+    let frame = definitionFrame;
+    if (captureCallSite) {
+      const prevLimit = getStackTraceLimit();
+      let callError;
+      if (prevLimit !== 0) {
+        setStackTraceLimit(2);
+        callError = new globalThis.Error;
+        setStackTraceLimit(prevLimit);
+      }
+      frame = makeCallFrame(callError);
     }
-    return updateService(addSpan ? useSpan(name, spanOptions, (span) => provideParentSpan(result, span)) : result, CurrentStackFrame, makeCallFrame(callError));
+    return addSpan ? withSpanAndFrame(result, name, options, frame) : updateService(result, CurrentStackFrame, frame);
   });
 };
 var fnUntracedEager = (bodyOrOptions, ...pipeables) => {
   const body = fnBody(bodyOrOptions, pipeables);
   return defineFunctionLength(body.length, pipeables.length === 0 ? function() {
     return fromIteratorEagerUnsafe(() => body.apply(this, arguments));
-  } : function() {
-    let effect = fromIteratorEagerUnsafe(() => body.apply(this, arguments));
+  } : function(...args) {
+    let effect = fromIteratorEagerUnsafe(() => body.apply(this, args));
     for (const pipeable of pipeables) {
-      effect = pipeable(effect, ...arguments);
+      effect = pipeable(effect, ...args);
     }
     return effect;
   });
@@ -3383,7 +3487,7 @@ var fromIteratorUnsafe = /* @__PURE__ */ function() {
       while (true) {
         const state = iter.next(value);
         if (state.done)
-          return succeed3(state.value);
+          return fiber.succeedWith(state.value);
         if (!effectIsExit(state.value)) {
           fiber._stack.push(this);
           return state.value;
@@ -3464,7 +3568,7 @@ var asVoid = (self) => new ContImpl(self, returnPayload, exitVoid);
 var raceAllFirst = (all, options) => withFiber((parent) => {
   const fibers = new Set;
   onExitUnsafe(parent, () => fibers.size === 0 ? undefined : fiberInterruptAll(fibers));
-  return callback((resume) => {
+  return callbackNoSignal((resume) => {
     let done = false;
     let i = 0;
     for (const effect of all) {
@@ -3494,7 +3598,7 @@ var raceAllFirst = (all, options) => withFiber((parent) => {
       if (done)
         break;
     }
-  });
+  }, fibers);
 });
 var interruptRaceLosers = (fibers, parent) => {
   const annotations = fiberStackAnnotations(parent);
@@ -3581,11 +3685,14 @@ var provideContext = /* @__PURE__ */ dual(2, (self, context) => {
     return self;
   return updateContext(self, merge(context));
 });
-var provideService = function() {
-  if (arguments.length === 1) {
-    return dual(2, (self, impl) => provideServiceImpl(self, arguments[0], impl));
+var provideService = function(first, second, third) {
+  switch (arguments.length) {
+    case 1:
+      return dual(2, (self, implementation) => provideServiceImpl(self, first, implementation));
+    case 2:
+      return (self) => provideServiceImpl(self, first, second);
   }
-  return dual(3, (self, service, impl) => provideServiceImpl(self, service, impl)).apply(this, arguments);
+  return provideServiceImpl(first, second, third);
 };
 var provideServiceImpl = (self, service, implementation) => updateContext(self, add(service, implementation));
 var zipWith = /* @__PURE__ */ dual((args) => isEffect(args[1]), (self, that, f, options) => options?.concurrent ? map4(all([self, that], {
@@ -3596,7 +3703,8 @@ var forever = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, options) 
   body: constant(options?.disableYield ? self : flatMap2(self, (_) => yieldNow)),
   step: constVoid
 }));
-var catchCause = /* @__PURE__ */ dual(2, (self, f) => new OnFailureImpl(self, f.length !== 1 ? (cause) => f(cause) : f));
+var catchCause = /* @__PURE__ */ dual(2, (self, f) => catchCauseUnary(self, f.length !== 1 ? (cause) => f(cause) : f));
+var catchCauseUnary = (self, f) => new OnFailureImpl(self, f);
 var OnFailureProto = /* @__PURE__ */ makePrimitiveProto({
   op: "OnFailure",
   [evaluate]: evaluateCont
@@ -3606,13 +3714,13 @@ var OnFailureImpl = function(self, f) {
   this[contE] = f;
 };
 OnFailureImpl.prototype = OnFailureProto;
-var catchCauseFilter = /* @__PURE__ */ dual(3, (self, filter, f) => catchCause(self, (cause) => {
+var catchCauseFilter = /* @__PURE__ */ dual(3, (self, filter, f) => catchCauseUnary(self, (cause) => {
   const eb = filter(cause);
   return isFailure2(eb) ? failCause(eb.failure) : f(eb.success, cause);
 }));
 var catch_ = /* @__PURE__ */ dual(2, (self, f) => catchCauseFilter(self, findRecoverableError, (e) => f(e)));
-var tapCause = /* @__PURE__ */ dual(2, (self, f) => catchCause(self, (cause) => andThen(f(cause), failCause(cause))));
-var tapCauseFilter = /* @__PURE__ */ dual(3, (self, filter, f) => catchCause(self, (cause) => {
+var tapCause = /* @__PURE__ */ dual(2, (self, f) => catchCauseUnary(self, (cause) => andThen(f(cause), failCause(cause))));
+var tapCauseFilter = /* @__PURE__ */ dual(3, (self, filter, f) => catchCauseUnary(self, (cause) => {
   const result = filter(cause);
   if (isFailure2(result)) {
     return failCause(cause);
@@ -3620,7 +3728,7 @@ var tapCauseFilter = /* @__PURE__ */ dual(3, (self, filter, f) => catchCause(sel
   return andThen(f(result.success, cause), failCause(cause));
 }));
 var tapError = /* @__PURE__ */ dual(2, (self, f) => tapCauseFilter(self, findError, (e) => f(e)));
-var catchIf = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, predicate, f, orElse) => catchCause(self, (cause) => {
+var catchIf = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, predicate, f, orElse) => catchCauseUnary(self, (cause) => {
   const error = findRecoverableError(cause);
   if (isFailure2(error))
     return failCause(error.failure);
@@ -3639,7 +3747,7 @@ var catchReason = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, error
     return f(reason, e);
   return orElse ? orElse(reason, e) : fail3(e);
 }));
-var mapError2 = /* @__PURE__ */ dual(2, (self, f) => catchCause(self, (cause) => failCause(causeMap(cause, f))));
+var mapError2 = /* @__PURE__ */ dual(2, (self, f) => catchCauseUnary(self, (cause) => failCause(causeMap(cause, f))));
 var mapBoth = /* @__PURE__ */ dual(2, (self, options) => matchCauseEffect(self, {
   onFailure: (cause) => failCause(causeMap(cause, options.onFailure)),
   onSuccess: (a) => sync(() => options.onSuccess(a))
@@ -3790,7 +3898,7 @@ var runFinalizer = (finalizer, exit_) => {
     return exitDie(defect);
   }
 };
-var combineFinalizerCause = (exit_, finalizer) => exitIsSuccess(exit_) ? finalizer : catchCause(finalizer, (cause) => failCause(causeElectDefects(causeCombine(exit_.cause, cause))));
+var combineFinalizerCause = (exit_, finalizer) => exitIsSuccess(exit_) ? finalizer : catchCauseUnary(finalizer, (cause) => failCause(causeElectDefects(causeCombine(exit_.cause, cause))));
 var scopeCloseFinalizers = /* @__PURE__ */ fnUntraced(function* (self, finalizers, exit_) {
   let exits = [];
   const fibers = [];
@@ -3911,7 +4019,7 @@ var OnExitImpl = /* @__PURE__ */ function() {
       } catch (defect) {
         eff = exitDie(defect);
       }
-      return eff ? flatMap2(eff, (_) => exit) : exit;
+      return eff ? new ContImpl(eff, returnPayload, exit) : exit;
     },
     [contE](cause, _, exit) {
       exit ??= exitFailCause(cause);
@@ -3921,7 +4029,7 @@ var OnExitImpl = /* @__PURE__ */ function() {
       } catch (defect) {
         eff = exitDie(defect);
       }
-      return eff ? flatMap2(combineFinalizerCause(exit, eff), (_) => exit) : exit;
+      return eff ? new ContImpl(combineFinalizerCause(exit, eff), returnPayload, exit) : exit;
     }
   });
   const OnExitImpl = function(effect, onExit, interruptible) {
@@ -3977,7 +4085,7 @@ var makeCachedUnsafe = (self, ttlMillis) => {
     exit = undefined;
     const clock = fiber.getRef(ClockRef);
     const run = {
-      fiber: new FiberImpl(fiber.context),
+      fiber: new FiberImpl(fiber.context, true, fiber),
       awaiters: 0,
       done: false
     };
@@ -4047,16 +4155,36 @@ var uninterruptibleMask = (f) => withFiber((fiber) => {
 });
 var all = (arg, options) => {
   if (isIterable(arg)) {
-    return options?.mode === "result" ? forEach(arg, result, options) : forEach(arg, identity, options);
+    return forEach(arg, options?.mode === "result" ? result : identity, options);
   }
   const fields = arg;
   if (options?.discard) {
     const effects = ownEnumerableKeys(fields).map((key) => fields[key]);
-    return options.mode === "result" ? forEach(effects, result, options) : forEach(effects, identity, options);
+    return forEach(effects, options.mode === "result" ? result : identity, options);
   }
-  return suspend(() => map4(forEach(ownEnumerableKeys(fields).map((key) => [key, fields[key]]), ([key, effect]) => map4(options?.mode === "result" ? result(effect) : effect, (value) => [key, value]), {
-    concurrency: options?.concurrency
-  }), Object.fromEntries));
+  const f = (effect) => options?.mode === "result" ? result(effect) : effect;
+  return suspend(() => {
+    const keys = ownEnumerableKeys(fields);
+    return map4(forEach(keys.map((key) => fields[key]), f, {
+      concurrency: options?.concurrency
+    }), (values) => {
+      const out = {};
+      for (let i = 0;i < keys.length; i++) {
+        const key = keys[i];
+        if (key in out) {
+          Object.defineProperty(out, key, {
+            value: values[i],
+            writable: true,
+            enumerable: true,
+            configurable: true
+          });
+        } else {
+          out[key] = values[i];
+        }
+      }
+      return out;
+    });
+  });
 };
 var whileLoop = /* @__PURE__ */ makePrimitive({
   op: "While",
@@ -4095,21 +4223,42 @@ var forEach = /* @__PURE__ */ dual((args) => typeof args[1] === "function", (ite
   });
   return eff ? as(eff, out) : succeed3(out);
 }));
-var forEachSequential = (iterable, f, options) => suspend(() => {
+var arrayValues = Array.prototype[Symbol.iterator];
+var noArgs = [];
+var forEachSequential = (iterable, f, options) => {
   const out = options?.discard ? undefined : [];
-  const iterator = iterable[Symbol.iterator]();
-  let state = iterator.next();
+  const iterate = iterable[Symbol.iterator];
   let index = 0;
-  return as(whileLoop({
-    while: () => !state.done,
-    body: () => f(state.value, index++),
-    step: (b) => {
-      if (out)
-        out.push(b);
-      state = iterator.next();
-    }
-  }), out);
-});
+  let loop;
+  if (iterate === arrayValues && Array.isArray(iterable)) {
+    const items = iterable;
+    let length = Math.trunc(items.length);
+    if (!(length > 0))
+      return out ? succeed3(out) : void_;
+    loop = whileLoop({
+      while: () => index < length,
+      body: () => f(items[index], index++),
+      step: (b) => {
+        if (out)
+          out.push(b);
+        length = Math.trunc(items.length);
+      }
+    });
+  } else {
+    const iterator = Reflect.apply(iterate, iterable, noArgs);
+    let state = iterator.next();
+    loop = whileLoop({
+      while: () => !state.done,
+      body: () => f(state.value, index++),
+      step: (b) => {
+        if (out)
+          out.push(b);
+        state = iterator.next();
+      }
+    });
+  }
+  return out ? as(loop, out) : loop;
+};
 var resolveConcurrency = (concurrency) => concurrency === "unbounded" ? Number.POSITIVE_INFINITY : Math.max(1, concurrency ?? 1);
 var iterateEager = () => (options) => {
   const onItem = options.onItem;
@@ -4158,9 +4307,9 @@ var iterateConcurrentImpl = (options) => {
           if (terminal)
             break;
         } else if (!parentFiber) {
-          return callback((cb) => {
+          fibers = new Set;
+          return callbackNoSignal((cb) => {
             parentFiber = getCurrentFiber();
-            fibers = new Set;
             effect = eff;
             resume = cb;
             let result;
@@ -4175,7 +4324,7 @@ var iterateConcurrentImpl = (options) => {
               terminal ??= exitVoid;
               return flatMap2(fibers ? fiberInterruptAll(fibers) : void_, () => terminal?._tag === "Failure" ? terminal : void_);
             });
-          });
+          }, fibers);
         } else {
           effect = undefined;
           const fiber = forkUnsafe(parentFiber, eff, true, true, "inherit");
@@ -4257,14 +4406,14 @@ var forEachConcurrent = /* @__PURE__ */ iterateConcurrentImpl({
     }
   }
 });
-var forkChild = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, options) => withFiber((fiber) => {
+var forkChild = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, options) => withFiberSucceed((fiber) => {
   interruptChildrenPatch();
-  return succeed3(forkUnsafe(fiber, self, options?.startImmediately, false, options?.uninterruptible ?? false));
+  return forkUnsafe(fiber, self, options?.startImmediately, false, options?.uninterruptible ?? false);
 }));
 var forkUnsafe = (parent, effect, immediate = false, daemon = false, uninterruptible = false) => {
   const parentRuntime = parent;
   const interruptible = uninterruptible === "inherit" ? parentRuntime.interruptible : !uninterruptible;
-  const child = new FiberImpl(parentRuntime.context, interruptible);
+  const child = new FiberImpl(parentRuntime.context, interruptible, parentRuntime);
   if (!daemon) {
     parentRuntime.children().add(child);
     child._parent = parentRuntime;
@@ -4273,21 +4422,13 @@ var forkUnsafe = (parent, effect, immediate = false, daemon = false, uninterrupt
     child.evaluate(effect);
   } else {
     child._asyncContext = captureAsyncContext();
-    let resumed = false;
-    child.yieldWith(() => {
-      resumed = true;
-    });
-    parentRuntime.currentDispatcher.scheduleTask(() => {
-      if (resumed)
-        return;
-      child.evaluate(effect);
-    }, 0);
+    child.yieldNow(effect, 0, false, parentRuntime.currentDispatcher);
   }
   return child;
 };
 var fiberScopeFinalizer = (fiber) => () => withFiber((current) => current === fiber ? void_ : fiberInterrupt(fiber));
 var forkIn = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, scope, options) => withFiber((parent) => {
-  const fiber = scope.state._tag === "Closed" ? new FiberImpl(parent.context) : forkUnsafe(parent, self, options?.startImmediately, true, options?.uninterruptible);
+  const fiber = scope.state._tag === "Closed" ? new FiberImpl(parent.context, true, parent) : forkUnsafe(parent, self, options?.startImmediately, true, options?.uninterruptible);
   if (!fiber._exit) {
     if (scope.state._tag !== "Closed") {
       scopeAddFinalizerUnsafe(scope, fiber, fiberScopeFinalizer(fiber));
@@ -4378,8 +4519,10 @@ var runSyncWith = (context) => {
 var runSync = /* @__PURE__ */ runSyncWith(/* @__PURE__ */ empty());
 var succeedTrue = /* @__PURE__ */ succeed3(true);
 var succeedFalse = /* @__PURE__ */ succeed3(false);
+var LatchTypeId = "~effect/Latch";
 
 class Latch {
+  [LatchTypeId] = LatchTypeId;
   waiters = [];
   scheduled = undefined;
   _isOpen;
@@ -4432,7 +4575,7 @@ class Latch {
     this.flushWaiters();
     return true;
   }
-  await = /* @__PURE__ */ callback((resume) => {
+  await = /* @__PURE__ */ callbackNoSignal((resume) => {
     if (this._isOpen) {
       return resume(void_);
     }
@@ -4448,7 +4591,7 @@ class Latch {
         }
       }
     });
-  });
+  }, this);
   closeUnsafe() {
     if (!this._isOpen)
       return false;
@@ -4536,11 +4679,12 @@ var provideSpanStackFrame = (name, stack) => {
     parent
   }));
 };
-var endSpan = (span, exit, clock, timingEnabled) => sync(() => {
+var endSpanUnsafe = (span, exit, clock, timingEnabled) => {
   if (span.status._tag === "Ended")
     return;
   span.end(timingEnabled ? clock.currentTimeNanosUnsafe() : bigint02, exit);
-});
+};
+var endSpan = (span, exit, clock, timingEnabled) => sync(() => endSpanUnsafe(span, exit, clock, timingEnabled));
 var useSpan = (name, ...args) => {
   const options = args.length === 1 ? undefined : args[0];
   const evaluate = args[args.length - 1];
@@ -4570,15 +4714,34 @@ var withParentSpan = function() {
 var withSpan = function() {
   const dataFirst = typeof arguments[0] !== "string";
   const name = dataFirst ? arguments[1] : arguments[0];
-  const traceOptions = addSpanStackTrace(arguments[2]);
+  const captured = addSpanStackTrace(arguments[2]).captureStackTrace;
+  const stack = typeof captured === "function" ? captured : constUndefined;
+  const frame = (parent, span) => ({
+    name: span.name,
+    stack,
+    parent
+  });
   if (dataFirst) {
-    const self = arguments[0];
-    return useSpan(name, arguments[2], (span) => withParentSpan(self, span, traceOptions));
+    return withSpanAndFrame(arguments[0], name, arguments[2], frame);
   }
   const fnArg = typeof arguments[1] === "function" ? arguments[1] : undefined;
   const options = fnArg ? undefined : arguments[1];
-  return (self, ...args) => useSpan(name, fnArg ? fnArg(...args) : options, (span) => withParentSpan(self, span, traceOptions));
+  return (self, ...args) => withSpanAndFrame(self, name, fnArg ? fnArg(...args) : options, frame);
 };
+var withSpanAndFrame = (self, name, options, frame) => withFiber((fiber) => {
+  const span = makeSpanUnsafe(fiber, name, options);
+  const clock = fiber.getRef(ClockRef);
+  const timingEnabled = fiber.getRef(TracerTimingEnabled);
+  const context = fiber.context;
+  onExitUnsafe(fiber, (exit) => {
+    fiber.setContext(context);
+    if (fiber.cache.tracerContext)
+      return endSpan(span, exit, clock, timingEnabled);
+    endSpanUnsafe(span, exit, clock, timingEnabled);
+  });
+  fiber.setContext(add(add(context, ParentSpan, span), CurrentStackFrame, frame(fiber.cache.stackFrame, span)));
+  return self;
+});
 var ClockRef = /* @__PURE__ */ Reference("effect/Clock", {
   defaultValue: () => new ClockImpl
 });
@@ -4605,7 +4768,7 @@ class ClockImpl {
       return yieldNow;
     else if (!Number.isFinite(millis))
       return never;
-    return callback((resume) => {
+    return callbackNoSignal((resume) => {
       const continuation = millis > MAX_TIMER_MILLIS ? this.sleepMillis(millis - MAX_TIMER_MILLIS) : void_;
       const handle = setTimeout(() => resume(continuation), Math.min(millis, MAX_TIMER_MILLIS));
       return sync(() => clearTimeout(handle));
@@ -4883,7 +5046,7 @@ var DeferredImpl = function() {
 };
 DeferredImpl.prototype = DeferredProto;
 var makeUnsafe2 = () => new DeferredImpl;
-var _await = (self) => callback((resume) => {
+var _await = (self) => callbackNoSignal((resume) => {
   if (self.effect)
     return resume(self.effect);
   self.resumes ??= [];
@@ -4896,10 +5059,11 @@ var _await = (self) => callback((resume) => {
     if (index >= 0)
       resumes.splice(index, 1);
   });
-});
+}, self);
 var completeWith = /* @__PURE__ */ dual(2, (self, effect) => sync(() => doneUnsafe(self, effect)));
 var done3 = completeWith;
 var fail6 = /* @__PURE__ */ dual(2, (self, error) => done3(self, exitFail(error)));
+var failCause3 = /* @__PURE__ */ dual(2, (self, cause) => done3(self, exitFailCause(cause)));
 var isDoneUnsafe = (self) => self.effect !== undefined;
 var doneUnsafe = (self, effect) => {
   if (self.effect)
@@ -4981,8 +5145,10 @@ class MemoMapImpl {
     return MemoMapTypeId;
   }
   parent;
-  constructor(parent) {
+  fresh;
+  constructor(parent, fresh) {
     this.parent = parent;
+    this.fresh = fresh;
   }
   map = /* @__PURE__ */ new Map;
   get(layer, scope) {
@@ -4991,6 +5157,8 @@ class MemoMapImpl {
       memoMapObserve(local, scope);
       return local.deferred.effect ?? _await(local.deferred);
     }
+    if (this.fresh?.has(layer))
+      return;
     return this.parent?.get(layer, scope);
   }
   getOrElseMemoize(layer, scope, build) {
@@ -5014,11 +5182,11 @@ class MemoMapImpl {
   }
 }
 var makeMemoMapUnsafe = () => new MemoMapImpl;
-var forkMemoMapUnsafe = (parent) => new MemoMapImpl(parent);
+var forkMemoMapUnsafe = (parent, options) => new MemoMapImpl(parent, options?.fresh ? new Set(options.fresh) : undefined);
 class CurrentMemoMap extends (/* @__PURE__ */ Service()("effect/Layer/CurrentMemoMap")) {
-  static forkOrCreate(self) {
+  static forkOrCreate(self, options) {
     const current = getOrUndefined2(self, CurrentMemoMap);
-    return current ? forkMemoMapUnsafe(current) : makeMemoMapUnsafe();
+    return current ? forkMemoMapUnsafe(current, options) : makeMemoMapUnsafe();
   }
 }
 var buildWithMemoMap = /* @__PURE__ */ dual(3, (self, memoMap, scope) => provideService(map4(suspend(() => self.build(memoMap, scope)), add(CurrentMemoMap, memoMap)), CurrentMemoMap, memoMap));
@@ -5308,7 +5476,7 @@ var never2 = never;
 var gen2 = gen;
 var fail7 = fail3;
 var failSync2 = failSync;
-var failCause3 = failCause;
+var failCause4 = failCause;
 var failCauseSync2 = failCauseSync;
 var die3 = die;
 var try_3 = try_2;
@@ -5404,6 +5572,7 @@ var catchEager2 = catchEager;
 var fnUntracedEager2 = fnUntracedEager;
 
 // node_modules/effect/dist/Fiber.js
+var awaitAll = fiberAwaitAll;
 var join = fiberJoin;
 var interrupt4 = fiberInterrupt;
 var getCurrent = getCurrentFiber;
@@ -5570,7 +5739,7 @@ var sliding = (capacity) => make7({
   capacity,
   strategy: "sliding"
 });
-var offer = /* @__PURE__ */ dual(2, (self, message) => suspend(() => offerUnsafe(self, message) ? exitTrue : self.state._tag === "Open" && self.strategy === "suspend" ? offerOrWait(self, message) : exitFalse));
+var offer = /* @__PURE__ */ dual(2, (self, message) => self.strategy === "suspend" ? offerOrWait(self, message) : suspend(() => offerUnsafe(self, message) ? exitTrue : exitFalse));
 var offerUnsafe = (self, message) => {
   if (self.state._tag !== "Open") {
     return false;
@@ -5595,7 +5764,7 @@ var offerUnsafe = (self, message) => {
   scheduleReleaseTaker(self);
   return true;
 };
-var failCause4 = /* @__PURE__ */ dual(2, (self, cause) => sync(() => failCauseUnsafe(self, cause)));
+var failCause5 = /* @__PURE__ */ dual(2, (self, cause) => sync(() => failCauseUnsafe(self, cause)));
 var failCauseUnsafe = (self, cause) => {
   if (self.state._tag !== "Open") {
     return false;
@@ -5634,7 +5803,14 @@ var takeBetween = /* @__PURE__ */ dual(3, (self, min, max) => {
   max = normalize(max);
   return suspendTake(() => takeBetweenUnsafe(self, min, max) ?? andThen(awaitTake(self, () => canTake(self, min)), takeBetween(self, min, max)));
 });
-var take2 = (self) => suspendTake(() => takeUnsafe(self) ?? andThen(awaitTake(self, () => canTake(self, 1)), take2(self)));
+var take2 = /* @__PURE__ */ makePrimitive({
+  op: "QueueTake",
+  [evaluate](fiber) {
+    const self = this[args];
+    const exit = takeUnsafe(self);
+    return exit !== undefined ? exit[evaluate](fiber) : andThen(awaitTake(self, () => canTake(self, 1)), take2(self));
+  }
+});
 var poll = (self) => suspendTake(() => {
   const result = takeUnsafe(self);
   if (result === undefined) {
@@ -5709,7 +5885,7 @@ var suspendTake = /* @__PURE__ */ makePrimitive({
   }
 });
 var canTake = (self, min) => self.messages.length >= (self.state._tag === "Closing" ? 1 : Math.min(min, self.capacity || 1)) || self.capacity <= 0 && self.state._tag !== "Done" && self.state.offers.size > 0;
-var awaitTake = (self, ready) => callback((resume) => {
+var awaitTake = (self, ready) => callbackNoSignal((resume) => {
   if (self.state._tag === "Done")
     return resume(self.state.exit);
   if (ready())
@@ -5723,12 +5899,12 @@ var awaitTake = (self, ready) => callback((resume) => {
     if (self.state._tag !== "Done")
       self.state.takers.delete(taker);
   });
-});
-var offerOrWait = (self, message) => callback((resume) => offerUnsafe(self, message) ? resume(exitTrue) : waitToOffer(self, {
+}, self);
+var offerOrWait = (self, message) => callbackNoSignal((resume) => offerUnsafe(self, message) ? resume(exitTrue) : waitToOffer(self, {
   _tag: "Single",
   message,
   resume
-}));
+}), self);
 var waitToOffer = (self, entry) => {
   if (self.state._tag !== "Open")
     return resumeUnoffered(entry);
@@ -5830,20 +6006,24 @@ var firstAvailableWaiter = (self) => {
       return waiter;
   }
 };
-var takePermits = (self, n, onAcquire, restore = identity) => withFiber((fiber) => {
+var takePermits = (self, n, onAcquire, restore = identity, spanName, options) => withFiber((fiber) => {
   if (self.free >= n && firstAvailableWaiter(self) === undefined) {
     self.taken += n;
-    return onAcquire();
+    return onAcquire(fiber);
   }
+  const span = spanName === undefined ? undefined : makeSpanUnsafe(fiber, spanName, options);
   const waiter = {
     permits: n,
     resume: undefined
   };
-  const remove = () => {
+  const remove = (exit) => {
     if (self.waiters.delete(waiter)) {
       if (self.waiters.size === 0)
         self.waiterPermitsLowerBound = Infinity;
       self.releaseUnsafe(fiber, 0);
+      if (span) {
+        endSpanUnsafe(span, exit, fiber.getRef(ClockRef), fiber.getRef(TracerTimingEnabled));
+      }
     }
     return;
   };
@@ -5851,24 +6031,35 @@ var takePermits = (self, n, onAcquire, restore = identity) => withFiber((fiber) 
   if (n < self.waiterPermitsLowerBound)
     self.waiterPermitsLowerBound = n;
   onExitUnsafe(fiber, remove);
-  const wait = restore(callback((resume) => {
+  const wait = restore(callbackNoSignal((resume) => {
     if (firstAvailableWaiter(self) === waiter) {
       resume(void_);
     } else {
       waiter.resume = resume;
     }
-  }));
-  const loop = flatMap2(wait, () => {
+  }, self));
+  const claim = withFiber(() => {
     if (firstAvailableWaiter(self) !== waiter)
       return loop;
     self.taken += n;
-    remove();
-    return onAcquire();
+    const acquired = onAcquire(fiber);
+    remove(exitVoid);
+    return acquired;
   });
+  const loop = flatMap2(wait, () => claim);
   return loop;
 });
+var TypeId9 = "~effect/Semaphore";
+var withPermitsImpl = (self, n, spanName, options) => (effect) => uninterruptibleMask((restore) => takePermits(self, n, (fiber) => {
+  onExitUnsafe(fiber, () => {
+    self.releaseUnsafe(fiber, n);
+    return;
+  });
+  return restore(effect);
+}, restore, spanName, options));
 
 class SemaphoreImpl {
+  [TypeId9] = TypeId9;
   waiters = /* @__PURE__ */ new Set;
   waiterPermitsLowerBound = Infinity;
   taken = 0;
@@ -5934,10 +6125,7 @@ class SemaphoreImpl {
     return withFiber((fiber) => succeed3(this.releaseUnsafe(fiber, this.taken)));
   }
   withPermits(n) {
-    return (self) => uninterruptibleMask((restore) => takePermits(this, n, () => onExitPrimitive(restore(self), () => {
-      this.releaseUnsafe(getCurrentFiber(), n);
-      return;
-    }, true), restore));
+    return withPermitsImpl(this, n);
   }
   withPermit = /* @__PURE__ */ this.withPermits(1);
   withPermitsIfAvailable(n) {
@@ -6275,33 +6463,27 @@ var getCode = (charCode) => {
 };
 
 // node_modules/effect/dist/http/Cookies.js
-var TypeId9 = "~effect/http/Cookies";
+var TypeId10 = "~effect/http/Cookies";
 var CookieTypeId = "~effect/http/Cookies/Cookie";
 var Proto2 = {
-  [TypeId9]: TypeId9,
+  [TypeId10]: TypeId10,
   ...BaseProto,
   toJSON() {
     return {
       _id: "effect/Cookies",
-      cookies: map2(this.cookies, (cookie) => cookie.toJSON())
+      cookies: this.cookies.map((cookie) => cookie.toJSON())
     };
   },
   pipe() {
     return pipeArguments(this, arguments);
   }
 };
-var fromReadonlyRecord = (cookies) => {
+var make9 = (cookies) => {
   const self = Object.create(Proto2);
   self.cookies = cookies;
   return self;
 };
-var fromIterable2 = (cookies) => {
-  const record = {};
-  for (const cookie of cookies) {
-    assignProperty(record, cookie.name, cookie);
-  }
-  return fromReadonlyRecord(record);
-};
+var fromIterable2 = (cookies) => setAllCookie(empty3, cookies);
 var fromSetCookie = (headers) => {
   const arrayHeaders = typeof headers === "string" ? [headers] : headers;
   const cookies = [];
@@ -6313,6 +6495,7 @@ var fromSetCookie = (headers) => {
   }
   return fromIterable2(cookies);
 };
+var cookieDomain = (cookie) => cookie.options?.domain?.replace(/^\./, "").toLowerCase() || undefined;
 function parseSetCookie(header) {
   const parts = header.split(";").map((_) => _.trim()).filter((_) => _ !== "");
   if (parts.length === 0) {
@@ -6433,6 +6616,7 @@ function parseSetCookie(header) {
     options: Object.keys(options).length > 0 ? options : undefined
   });
 }
+var empty3 = /* @__PURE__ */ make9([]);
 var cookieNameRegExp = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 var cookieWhitespaceRegExp = /^[\t ]+|[\t ]+$/g;
 var maxAgeRegExp = /^-?[0-9]+$/;
@@ -6448,6 +6632,18 @@ var CookieProto = {
     };
   }
 };
+var setAllCookie = /* @__PURE__ */ dual(2, (self, cookies) => {
+  const result = self.cookies.slice();
+  for (const cookie of cookies) {
+    const domain = cookieDomain(cookie);
+    const path = cookie.options?.path;
+    const index = result.findIndex((existing) => existing.name === cookie.name && existing.options?.path === path && cookieDomain(existing) === domain);
+    if (index !== -1)
+      result.splice(index, 1);
+    result.push(cookie);
+  }
+  return make9(result);
+});
 var tryDecodeURIComponent = (str) => {
   try {
     return decodeURIComponent(str);
@@ -6468,9 +6664,9 @@ var value = (self) => {
 var stringOrRedacted = (val) => typeof val === "string" ? val : value(val);
 
 // node_modules/effect/dist/Redacted.js
-var TypeId10 = "~effect/Redacted";
-var isRedacted = (u) => hasProperty2(u, TypeId10);
-var make9 = (value, options) => {
+var TypeId11 = "~effect/Redacted";
+var isRedacted = (u) => hasProperty2(u, TypeId11);
+var make10 = (value, options) => {
   const self = Object.create(Proto3);
   if (options?.label) {
     self.label = options.label;
@@ -6479,7 +6675,7 @@ var make9 = (value, options) => {
   return self;
 };
 var Proto3 = {
-  [TypeId10]: {
+  [TypeId11]: {
     _A: (_) => _
   },
   label: undefined,
@@ -6501,10 +6697,10 @@ var value2 = value;
 var makeEquivalence4 = (isEquivalent) => make((x, y) => isEquivalent(value2(x), value2(y)));
 
 // node_modules/effect/dist/http/Headers.js
-var TypeId11 = /* @__PURE__ */ Symbol.for("~effect/http/Headers");
+var TypeId12 = /* @__PURE__ */ Symbol.for("~effect/http/Headers");
 var Proto4 = /* @__PURE__ */ Object.defineProperties(/* @__PURE__ */ Object.create(null), {
-  [TypeId11]: {
-    value: TypeId11
+  [TypeId12]: {
+    value: TypeId12
   },
   [symbolRedactable]: {
     value(context) {
@@ -6533,12 +6729,12 @@ var Proto4 = /* @__PURE__ */ Object.defineProperties(/* @__PURE__ */ Object.crea
     value: BaseProto[NodeInspectSymbol]
   }
 });
-var make10 = (input) => Object.assign(Object.create(Proto4), input);
+var make11 = (input) => Object.assign(Object.create(Proto4), input);
 var Equivalence2 = /* @__PURE__ */ makeEquivalence2(/* @__PURE__ */ strictEqual());
-var empty3 = /* @__PURE__ */ Object.create(Proto4);
+var empty4 = /* @__PURE__ */ Object.create(Proto4);
 var fromInput = (input) => {
   if (input === undefined) {
-    return empty3;
+    return empty4;
   } else if (Symbol.iterator in input) {
     const out = Object.create(Proto4);
     for (const [k, v] of input) {
@@ -6558,22 +6754,22 @@ var fromInput = (input) => {
   return out;
 };
 var fromRecordUnsafe = (input) => Object.setPrototypeOf(input, Proto4);
-var set2 = /* @__PURE__ */ dual(3, (self, key, value) => {
-  const out = make10(self);
+var set = /* @__PURE__ */ dual(3, (self, key, value) => {
+  const out = make11(self);
   out[key.toLowerCase()] = value;
   return out;
 });
-var setAll = /* @__PURE__ */ dual(2, (self, headers) => make10({
+var setAll = /* @__PURE__ */ dual(2, (self, headers) => make11({
   ...self,
   ...fromInput(headers)
 }));
 var merge2 = /* @__PURE__ */ dual(2, (self, headers) => {
-  const out = make10(self);
+  const out = make11(self);
   Object.assign(out, headers);
   return out;
 });
-var remove2 = /* @__PURE__ */ dual(2, (self, key) => {
-  const out = make10(self);
+var remove = /* @__PURE__ */ dual(2, (self, key) => {
+  const out = make11(self);
   delete out[key.toLowerCase()];
   return out;
 });
@@ -6585,12 +6781,12 @@ var redact2 = /* @__PURE__ */ dual(2, (self, key) => {
     if (typeof key === "string") {
       const k = key.toLowerCase();
       if (k in self) {
-        out[k] = make9(self[k]);
+        out[k] = make10(self[k]);
       }
     } else {
       for (const name in self) {
         if (name.search(key) !== -1) {
-          out[name] = make9(self[name]);
+          out[name] = make10(self[name]);
         }
       }
     }
@@ -6605,18 +6801,28 @@ var redact2 = /* @__PURE__ */ dual(2, (self, key) => {
   return out;
 });
 var isRedactedName = (name, patterns) => {
-  const lowerName = name.toLowerCase();
   for (let i = 0;i < patterns.length; i++) {
     const pattern = patterns[i];
-    if (typeof pattern === "string") {
-      if (pattern.toLowerCase() === lowerName) {
-        return true;
-      }
-    } else if (name.search(pattern) !== -1) {
+    if (typeof pattern === "string" ? equalsIgnoreCase(pattern, name) : name.search(pattern) !== -1) {
       return true;
     }
   }
   return false;
+};
+var equalsIgnoreCase = (a, b) => {
+  const length = Math.min(a.length, b.length);
+  for (let i = 0;i < length; i++) {
+    const x = a.charCodeAt(i);
+    const y = b.charCodeAt(i);
+    if (x !== y) {
+      if ((x | y) > 127)
+        return a.toLowerCase() === b.toLowerCase();
+      const lower = x | 32;
+      if (lower !== (y | 32) || lower < 97 || lower > 122)
+        return false;
+    }
+  }
+  return a.length === b.length;
 };
 var CurrentRedactedNames = /* @__PURE__ */ Reference("effect/Headers/CurrentRedactedNames", {
   defaultValue: () => ["authorization", "cookie", "set-cookie", "x-api-key"]
@@ -6641,11 +6847,11 @@ var bodyDecoder = /* @__PURE__ */ new TextDecoder("utf-8", {
 var fromBody = (bytes) => new URLSearchParams(bodyDecoder.decode(bytes).replace(/^\?/, "%3F"));
 
 // node_modules/effect/dist/http/UrlParams.js
-var TypeId12 = "~effect/http/UrlParams";
-var isUrlParams = (u) => hasProperty2(u, TypeId12);
+var TypeId13 = "~effect/http/UrlParams";
+var isUrlParams = (u) => hasProperty2(u, TypeId13);
 var Proto5 = {
   ...PipeInspectableProto,
-  [TypeId12]: TypeId12,
+  [TypeId13]: TypeId13,
   [Symbol.iterator]() {
     return this.params[Symbol.iterator]();
   },
@@ -6665,7 +6871,7 @@ var Proto5 = {
     return array(this.params.flat());
   }
 };
-var make11 = (params) => {
+var make12 = (params) => {
   const self = Object.create(Proto5);
   self.params = params;
   return self;
@@ -6684,7 +6890,7 @@ var fromInput2 = (input) => {
       out.push(parsed[i]);
     }
   }
-  return make11(out);
+  return make12(out);
 };
 var fromInputNested = (input) => {
   const entries = typeof input[Symbol.iterator] === "function" ? fromIterable(input) : Object.entries(input);
@@ -6710,7 +6916,7 @@ var fromInputNested = (input) => {
 var coerce = (value) => isRedacted(value) ? value : String(value);
 var Equivalence3 = /* @__PURE__ */ make((a, b) => arrayEquivalence(a.params, b.params));
 var arrayEquivalence = /* @__PURE__ */ makeEquivalence3(/* @__PURE__ */ makeEquivalence([/* @__PURE__ */ strictEqual(), /* @__PURE__ */ asEquivalence()]));
-var empty4 = /* @__PURE__ */ make11([]);
+var empty5 = /* @__PURE__ */ make12([]);
 var setAll2 = /* @__PURE__ */ dual(2, (self, input) => {
   const params = fromInput2(input).params.slice();
   const keys = new Set;
@@ -6722,11 +6928,11 @@ var setAll2 = /* @__PURE__ */ dual(2, (self, input) => {
       continue;
     params.push(self.params[i]);
   }
-  return make11(params);
+  return make12(params);
 });
 var redact3 = /* @__PURE__ */ dual(2, (self, key) => {
   const patterns = Array.isArray(key) ? key : [key];
-  return self.params.map(([name, value]) => [name, typeof value === "string" && isRedactedName2(name, patterns) ? make9(value) : value]);
+  return self.params.map(([name, value]) => [name, typeof value === "string" && isRedactedName2(name, patterns) ? make10(value) : value]);
 });
 var isRedactedName2 = isRedactedName;
 var redactUrl = (url, redactedNames = currentRedactedNames()) => {
@@ -6808,16 +7014,16 @@ var toOption2 = (value) => value === missing ? none2() : some2(value);
 var fromOptionExit = (option) => option._tag === "None" ? missingExit : succeed7(option.value);
 
 // node_modules/effect/dist/SchemaIssue.js
-var TypeId13 = "~effect/SchemaIssue/Issue";
+var TypeId14 = "~effect/SchemaIssue/Issue";
 function isIssue(u) {
-  return hasProperty2(u, TypeId13) && u[TypeId13] === TypeId13;
+  return hasProperty2(u, TypeId14) && u[TypeId14] === TypeId14;
 }
 function hasInput(issue) {
   return Object.hasOwn(issue, "input");
 }
 
 class IssueNodeImpl {
-  [TypeId13] = TypeId13;
+  [TypeId14] = TypeId14;
   constructor(input, options) {
     if (options?.reportInput === true && input !== missing) {
       this.input = input;
@@ -6952,7 +7158,7 @@ function normalizeFilterOutput(ast, out, input, options) {
     if (!isReadonlyArrayNonEmpty(out)) {
       return;
     }
-    return out.length === 1 ? makeFilterIssue(out[0], input, options) : new Composite(ast, map3(out, (entry) => makeFilterIssue(entry, input, options)), input, options);
+    return out.length === 1 ? makeFilterIssue(out[0], input, options) : new Composite(ast, map2(out, (entry) => makeFilterIssue(entry, input, options)), input, options);
   }
   return makeSingle(out, input, options);
 }
@@ -7164,9 +7370,9 @@ function setContent(operation, content) {
 }
 
 // node_modules/effect/dist/SchemaTransformation.js
-var TypeId14 = "~effect/SchemaTransformation/Transformation";
+var TypeId15 = "~effect/SchemaTransformation/Transformation";
 var Transformation = class extends Class {
-  [TypeId14] = TypeId14;
+  [TypeId15] = TypeId15;
   _tag = "Transformation";
   decode;
   encode;
@@ -7180,7 +7386,7 @@ var Transformation = class extends Class {
   }
 };
 function isTransformation(u) {
-  return hasProperty2(u, TypeId14) && u[TypeId14] === TypeId14;
+  return hasProperty2(u, TypeId15) && u[TypeId15] === TypeId15;
 }
 var makeTransformation = (options) => {
   if (isTransformation(options)) {
@@ -7300,10 +7506,10 @@ var Context = class {
     this.annotations = annotations;
   }
 };
-var TypeId15 = "~effect/Schema";
+var TypeId16 = "~effect/Schema";
 
 class ASTNodeImpl {
-  [TypeId15] = TypeId15;
+  [TypeId16] = TypeId16;
   annotations;
   checks;
   encoding;
@@ -7529,6 +7735,7 @@ var Arrays = class extends ASTNodeImpl {
     const ast = this;
     let elements;
     let rest;
+    let itemRefinement;
     const elementLen = ast.elements.length;
     const tailLen = Math.max(0, ast.rest.length - 1);
     function getParser(tailThreshold, index) {
@@ -7548,15 +7755,9 @@ var Arrays = class extends ASTNodeImpl {
       if (ast.rest.length === 0 && len > elementLen) {
         for (let i = elementLen;i < len; i++) {
           const unexpected = new UnexpectedKey(ast, input[i], options);
-          const issue = new Pointer([i], unexpected);
-          if (options.errors === "all") {
-            if (state.issues)
-              state.issues.push(issue);
-            else
-              state.issues = [issue];
-          } else {
-            return fail7(new Composite(ast, [issue], input, options));
-          }
+          const failure = addIssue(state, ast, new Pointer([i], unexpected));
+          if (failure)
+            return failure;
         }
       }
       if (state.issues) {
@@ -7566,19 +7767,35 @@ var Arrays = class extends ASTNodeImpl {
     };
     const parse = (input, options) => {
       const len = input.length;
+      const concurrency = options.concurrency === undefined ? 1 : resolveConcurrency(options.concurrency);
+      const output = [];
+      const refinement = concurrency === 1 ? itemRefinement : undefined;
+      let start = 0;
+      let item;
+      if (refinement !== undefined) {
+        while (start < len && refinement(item = input[start]))
+          output[start++] = item;
+        if (start === len)
+          return succeed7(output);
+      }
       const state = {
         ast,
         getParser,
         input,
         len,
         tailThreshold: Math.max(elementLen, len - tailLen),
-        output: [],
+        output,
         issues: undefined,
         options
       };
+      if (refinement !== undefined) {
+        const exit = rest[0].parser(item, options);
+        const terminal = stepArray(state, item, exit, start++);
+        if (terminal)
+          return terminal;
+      }
       const end = ast.rest.length === 0 ? elementLen : Math.max(len, elementLen + tailLen);
-      const concurrency = options.concurrency === undefined ? 1 : resolveConcurrency(options.concurrency);
-      const eff = concurrency === 1 ? parseArray(state, input, 0, end) : parseArrayConcurrent(state, input, {
+      const eff = concurrency === 1 ? parseArray(state, input, start, end) : parseArrayConcurrent(state, input, {
         concurrency,
         end
       });
@@ -7610,6 +7827,8 @@ var Arrays = class extends ASTNodeImpl {
             ast,
             parser: compileField(ast)
           }));
+          if (elementLen === 0 && rest.length === 1)
+            itemRefinement = refinements.get(rest[0].parser);
         }
         return parse(input, options);
       } catch (error) {
@@ -7640,15 +7859,7 @@ function stepArray(s, item, exit, i) {
     const p = s.getParser(s.tailThreshold, i);
     if (isOptional(p.ast))
       return;
-    const issue = new Pointer([i], new MissingKey(p.ast.context?.annotations));
-    if (s.options.errors === "all") {
-      if (s.issues)
-        s.issues.push(issue);
-      else
-        s.issues = [issue];
-    } else {
-      return fail5(new Composite(s.ast, [issue], s.input, s.options));
-    }
+    return addIssue(s, s.ast, new Pointer([i], new MissingKey(p.ast.context?.annotations)));
   }
 }
 var parseArrayOptions = {
@@ -7668,15 +7879,16 @@ var wrapPropertyKeyIssue = (s, ast, key, exit) => {
   if (issue === undefined) {
     return failCause2(map5(exit.cause, (issue) => new Composite(ast, [new Pointer([key], issue)], s.input, s.options)));
   }
-  const pointer = new Pointer([key], issue);
-  if (s.options.errors === "all") {
-    if (s.issues)
-      s.issues.push(pointer);
-    else
-      s.issues = [pointer];
-  } else {
-    return fail5(new Composite(ast, [pointer], s.input, s.options));
+  return addIssue(s, ast, new Pointer([key], issue));
+};
+var addIssue = (s, ast, issue) => {
+  if (s.options.errors !== "all") {
+    return fail5(new Composite(ast, [issue], s.input, s.options));
   }
+  if (s.issues)
+    s.issues.push(issue);
+  else
+    s.issues = [issue];
 };
 var FINITE_PATTERN = "[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?";
 function getIndexSignatureKeys(input, parameter, options = defaultParseOptions) {
@@ -7843,7 +8055,6 @@ var Objects = class extends ASTNodeImpl {
           issues: undefined,
           options
         };
-        const errorsAllOption = options.errors === "all";
         const onExcessPropertyError = options.onExcessProperty === "error";
         const concurrency = options.concurrency === undefined ? 1 : resolveConcurrency(options.concurrency);
         const indexKeys = indexCount && onExcessPropertyError ? ast.indexSignatures.map((index) => getIndexSignatureKeys(record, index.parameter, options)) : undefined;
@@ -7860,17 +8071,9 @@ var Objects = class extends ASTNodeImpl {
             const key = inputKeys[i];
             if (!coveredKeys.has(key)) {
               const unexpected = new UnexpectedKey(ast, record[key], options);
-              const issue = new Pointer([key], unexpected);
-              if (errorsAllOption) {
-                if (state.issues) {
-                  state.issues.push(issue);
-                } else {
-                  state.issues = [issue];
-                }
-                continue;
-              } else {
-                return yield* fail7(new Composite(ast, [issue], input, options));
-              }
+              const failure = addIssue(state, ast, new Pointer([key], unexpected));
+              if (failure)
+                return yield* failure;
             }
           }
         }
@@ -8017,16 +8220,7 @@ function stepProperty(s, p, exit) {
   }
   delete s.out[p.name];
   if (!isOptional(p.type)) {
-    const issue = new Pointer([p.name], new MissingKey(p.type.context?.annotations));
-    if (s.options.errors === "all") {
-      if (s.issues)
-        s.issues.push(issue);
-      else
-        s.issues = [issue];
-      return;
-    } else {
-      return fail5(new Composite(s.ast, [issue], s.input, s.options));
-    }
+    return addIssue(s, s.ast, new Pointer([p.name], new MissingKey(p.type.context?.annotations)));
   }
 }
 var parsePropertiesOptions = {
@@ -8930,14 +9124,17 @@ function fromConst(ast, value) {
     return fail7(new InvalidType(ast, input, options));
   };
 }
+var refinements = /* @__PURE__ */ new WeakMap;
 function fromRefinement(ast, refinement) {
-  return (input, options) => {
+  const parser = (input, options) => {
     if (input === missing)
       return missingExit;
     if (refinement(input))
       return sameExit;
     return fail7(new InvalidType(ast, input, options));
   };
+  refinements.set(parser, refinement);
+  return parser;
 }
 var parameterFromPropertyKey = /* @__PURE__ */ applyToSelfOrLastLinkEncodingIdempotent((ast) => {
   switch (ast._tag) {
@@ -9380,7 +9577,7 @@ function makeOption(schema) {
   const parser = makeEffect(schema);
   return (input, options) => exitToOption(runSyncExit2(parser(input, options)));
 }
-function make12(schema) {
+function make13(schema) {
   return makeConstructorSync(toType(schema.ast));
 }
 function is(schema) {
@@ -9547,12 +9744,12 @@ function makeClassSync(ast, input, options, construct) {
 var normalCompiler = (ast) => resolve2(ast).parser;
 
 // node_modules/effect/dist/internal/schema/make.js
-var TypeId16 = "~effect/Schema/Schema";
+var TypeId17 = "~effect/Schema/Schema";
 var RebuildOptions = /* @__PURE__ */ Symbol();
 var SchemaProto = {
-  [TypeId16]: TypeId16,
+  [TypeId17]: TypeId17,
   get make() {
-    const value = make12(this);
+    const value = make13(this);
     Object.defineProperty(this, "make", {
       value,
       enumerable: true
@@ -9588,10 +9785,10 @@ var SchemaProto = {
     return this.rebuild(appendChecks(this.ast, checks));
   },
   rebuild(ast) {
-    return make13(ast, this[RebuildOptions]);
+    return make14(ast, this[RebuildOptions]);
   }
 };
-function make13(ast, options) {
+function make14(ast, options) {
   function Schema() {}
   const self = Object.setPrototypeOf(Schema, SchemaProto);
   if (options && (Object.hasOwn(options, "name") || Object.hasOwn(options, "length") || Object.hasOwn(options, "__proto__"))) {
@@ -9642,7 +9839,7 @@ function makeReorder(getPriority) {
   };
 }
 function toCodecStringTree(schema) {
-  return make13(toCodecStringTreeAST(schema.ast), {
+  return make14(toCodecStringTreeAST(schema.ast), {
     schema
   });
 }
@@ -9662,7 +9859,7 @@ var toStringTreeReorder = /* @__PURE__ */ makeReorder((ast) => {
 function toCodecStringTreeASTStep(ast, recur, onMissingAnnotation) {
   switch (ast._tag) {
     case "Declaration": {
-      const typeParameters = ast.typeParameters.map((tp) => make13(recur(toEncoded(tp))));
+      const typeParameters = ast.typeParameters.map((tp) => make14(recur(toEncoded(tp))));
       const getStringTreeLink = ast.annotations?.toCodecStringTree;
       if (isFunction(getStringTreeLink)) {
         const link = getStringTreeLink(typeParameters);
@@ -9729,10 +9926,10 @@ function isSchemaError(u) {
 }
 
 // node_modules/effect/dist/Schema.js
-var TypeId17 = TypeId16;
+var TypeId18 = TypeId17;
 function declareConstructor() {
   return (typeParameters, run, annotations) => {
-    return make14(new Declaration(typeParameters.map(getAST), (typeParameters) => run(typeParameters.map((ast) => make14(ast))), annotations));
+    return make15(new Declaration(typeParameters.map(getAST), (typeParameters) => run(typeParameters.map((ast) => make15(ast))), annotations));
   };
 }
 function declare(is, annotations) {
@@ -9787,18 +9984,18 @@ function decodeUnknownEffect2(schema, options) {
 }
 var decodeEffect2 = decodeUnknownEffect2;
 var decodeUnknownOption2 = decodeUnknownOption;
-var make14 = make13;
+var make15 = make14;
 function isSchema(u) {
-  return hasProperty2(u, TypeId17) && u[TypeId17] === TypeId17;
+  return hasProperty2(u, TypeId18) && u[TypeId18] === TypeId18;
 }
-var optionalKey2 = /* @__PURE__ */ lambda((schema) => make14(optionalKey(schema.ast), {
+var optionalKey2 = /* @__PURE__ */ lambda((schema) => make15(optionalKey(schema.ast), {
   schema
 }));
-var toType2 = /* @__PURE__ */ lambda((schema) => make14(toType(schema.ast), {
+var toType2 = /* @__PURE__ */ lambda((schema) => make15(toType(schema.ast), {
   schema
 }));
 function Literal2(literal) {
-  const out = make14(new Literal(literal), {
+  const out = make15(new Literal(literal), {
     literal,
     transform(to) {
       return out.pipe(decodeTo2(Literal2(to), {
@@ -9809,14 +10006,14 @@ function Literal2(literal) {
   });
   return out;
 }
-var Never2 = /* @__PURE__ */ make14(never3);
-var Unknown2 = /* @__PURE__ */ make14(unknown);
-var Null2 = /* @__PURE__ */ make14(null_);
-var String6 = /* @__PURE__ */ make14(string2);
-var Number5 = /* @__PURE__ */ make14(number2);
-var Boolean3 = /* @__PURE__ */ make14(boolean);
+var Never2 = /* @__PURE__ */ make15(never3);
+var Unknown2 = /* @__PURE__ */ make15(unknown);
+var Null2 = /* @__PURE__ */ make15(null_);
+var String6 = /* @__PURE__ */ make15(string2);
+var Number5 = /* @__PURE__ */ make15(number2);
+var Boolean3 = /* @__PURE__ */ make15(boolean);
 function makeStruct(ast, fields) {
-  return make14(ast, {
+  return make15(ast, {
     fields,
     mapFields(f, options) {
       const fields = f(this.fields);
@@ -9828,16 +10025,16 @@ function Struct(fields) {
   return makeStruct(struct(fields, undefined), fields);
 }
 function Record(key, value) {
-  return make14(record(key.ast, value.ast), {
+  return make15(record(key.ast, value.ast), {
     key,
     value
   });
 }
-var ArraySchema = /* @__PURE__ */ lambda((schema) => make14(new Arrays(false, [], [schema.ast]), {
+var ArraySchema = /* @__PURE__ */ lambda((schema) => make15(new Arrays(false, [], [schema.ast]), {
   value: schema
 }));
 function makeUnion(ast, members) {
-  return make14(ast, {
+  return make15(ast, {
     members,
     mapMembers(f, options) {
       const members = f(this.members);
@@ -9850,7 +10047,7 @@ function Union2(members, options) {
 }
 function Literals(literals) {
   const members = literals.map(Literal2);
-  return make14(union(members, undefined, undefined), {
+  return make15(union(members, undefined, undefined), {
     literals,
     members,
     mapMembers(f) {
@@ -9867,14 +10064,14 @@ function Literals(literals) {
 var NullOr = /* @__PURE__ */ lambda((self) => Union2([self, Null2]));
 function decodeTo2(to, transformation) {
   return (from) => {
-    return make14(decodeTo(from.ast, to.ast, transformation ? makeTransformation(transformation) : passthrough3()), {
+    return make15(decodeTo(from.ast, to.ast, transformation ? makeTransformation(transformation) : passthrough3()), {
       from,
       to
     });
   };
 }
 function withConstructorDefault2(defaultValue) {
-  return (schema) => make14(withConstructorDefault(schema.ast, defaultValue), {
+  return (schema) => make15(withConstructorDefault(schema.ast, defaultValue), {
     schema
   });
 }
@@ -9976,7 +10173,7 @@ function TaggedUnion(casesByTag) {
     match,
     matchOrElse
   } = toTaggedUnion("_tag")(union);
-  return make14(union.ast, {
+  return make15(union.ast, {
     tag,
     cases,
     isAnyOf,
@@ -10026,7 +10223,7 @@ function isBase64(annotations) {
     ...annotations
   });
 }
-var Finite = /* @__PURE__ */ make14(finite);
+var Finite = /* @__PURE__ */ make15(finite);
 function isInt(annotations) {
   return makeFilter2((n) => globalThis.Number.isSafeInteger(n), {
     expected: "an integer",
@@ -10236,7 +10433,7 @@ function Redacted(value, options) {
     if (isRedacted(input)) {
       const label = decodeLabel !== undefined ? mapErrorEager2(decodeLabel(input.label, poptions), (issue) => new Pointer(["label"], issue)) : void_3;
       return flatMapEager2(label, () => mapBothEager2(decodeUnknownEffect(value)(value2(input), poptions), {
-        onSuccess: (value) => make9(value, {
+        onSuccess: (value) => make10(value, {
           label: input.label
         }),
         onFailure: () => {
@@ -10252,14 +10449,14 @@ function Redacted(value, options) {
     },
     expected: "Redacted",
     toCodecJson: ([value]) => link()(value, {
-      decode: transform((e) => make9(e, {
+      decode: transform((e) => make10(e, {
         label
       })),
       encode: disallowJsonEncode ? forbidden((oe) => "Cannot serialize Redacted" + (isSome2(oe) && typeof oe.value.label === "string" ? ` with label: "${oe.value.label}"` : "")) : transform(value2)
     }),
     toEquivalence: ([value]) => makeEquivalence4(value)
   });
-  return make14(schema.ast, {
+  return make15(schema.ast, {
     value
   });
 }
@@ -10282,7 +10479,7 @@ function makeClass(Inherited, identifier, struct2, annotations, proto) {
         }
       });
     }
-    static [TypeId17] = TypeId17;
+    static [TypeId18] = TypeId18;
     get [ClassTypeId]() {
       return ClassTypeId;
     }
@@ -10361,7 +10558,7 @@ function getClassSchemaFactory(from, identifier, annotations) {
     const ClassTypeId = getClassTypeId(identifier);
     const isClassValue = (input) => input instanceof self || hasProperty2(input, ClassTypeId);
     const transformation = getClassTransformation(self);
-    const to = make14(new Declaration([from.ast], () => (input, ast, options) => {
+    const to = make15(new Declaration([from.ast], () => (input, ast, options) => {
       return isClassValue(input) ? succeed6(input) : fail7(new InvalidType(ast, input, options));
     }, {
       identifier,
@@ -10400,7 +10597,7 @@ var TaggedError3 = (identifier) => {
   };
 };
 var toCodecStringTree2 = toCodecStringTree;
-var Json2 = /* @__PURE__ */ make14(Json);
+var Json2 = /* @__PURE__ */ make15(Json);
 // node_modules/effect/dist/Brand.js
 function nominal() {
   return Object.assign((input) => input, {
@@ -10411,12 +10608,12 @@ function nominal() {
 }
 // node_modules/effect/dist/Latch.js
 var makeUnsafe5 = makeLatchUnsafe;
-var make15 = makeLatch;
+var make16 = makeLatch;
 
 // node_modules/effect/dist/MutableRef.js
-var TypeId18 = "~effect/MutableRef";
+var TypeId19 = "~effect/MutableRef";
 var MutableRefProto = {
-  [TypeId18]: TypeId18,
+  [TypeId19]: TypeId19,
   ...PipeInspectableProto,
   toJSON() {
     return {
@@ -10425,17 +10622,17 @@ var MutableRefProto = {
     };
   }
 };
-var make16 = (value) => {
+var make17 = (value) => {
   const ref = Object.create(MutableRefProto);
   ref.current = value;
   return ref;
 };
 
 // node_modules/effect/dist/Channel.js
-var TypeId19 = "~effect/Channel";
-var isChannel = (u) => hasProperty2(u, TypeId19);
+var TypeId20 = "~effect/Channel";
+var isChannel = (u) => hasProperty2(u, TypeId20);
 var ChannelProto = {
-  [TypeId19]: {
+  [TypeId20]: {
     _Env: identity,
     _InErr: identity,
     _InElem: identity,
@@ -10448,7 +10645,7 @@ var ChannelProto = {
 };
 var fromTransform = (transform) => {
   const self = Object.create(ChannelProto);
-  self.transform = (upstream, scope) => catchCause2(transform(upstream, scope), (cause) => succeed6(failCause3(cause)));
+  self.transform = (upstream, scope) => catchCause2(transform(upstream, scope), (cause) => succeed6(failCause4(cause)));
   return self;
 };
 var transformPull = (self, f) => fromTransform((upstream, scope) => flatMap3(toTransform(self)(upstream, scope), (pull) => f(pull, scope)));
@@ -10463,7 +10660,7 @@ var toTransform = (channel) => channel.transform;
 var asyncQueue = (scope, f, options) => make7({
   capacity: options?.bufferSize,
   strategy: options?.strategy
-}).pipe(tap2((queue) => addFinalizer2(scope, shutdown(queue))), tap2((queue) => provide(f(queue), scope).pipe(catchCause2((cause) => failCause4(queue, cause)), forkIn2(scope, {
+}).pipe(tap2((queue) => addFinalizer2(scope, shutdown(queue))), tap2((queue) => provide(f(queue), scope).pipe(catchCause2((cause) => failCause5(queue, cause)), forkIn2(scope, {
   startImmediately: true
 }))));
 var callbackArray = (f, options) => fromTransform((_, scope) => map6(asyncQueue(scope, f, options), takeAll2));
@@ -10476,10 +10673,10 @@ var fromIterator = (iterator) => fromPull(sync3(() => {
   });
 }));
 var succeed8 = (value) => fromEffect(succeed6(value));
-var empty5 = /* @__PURE__ */ fromPull(/* @__PURE__ */ succeed6(/* @__PURE__ */ done2()));
+var empty6 = /* @__PURE__ */ fromPull(/* @__PURE__ */ succeed6(/* @__PURE__ */ done2()));
 var fail9 = (error) => fromPull(succeed6(fail7(error)));
-var failCause5 = (cause) => fromPull(failCause3(cause));
-var die4 = (defect) => failCause5(die2(defect));
+var failCause6 = (cause) => fromPull(failCause4(cause));
+var die4 = (defect) => failCause6(die2(defect));
 var fromEffect = (effect) => fromPull(sync3(() => {
   let done = false;
   return suspend2(() => {
@@ -10498,7 +10695,7 @@ var fromReadableStream = (options) => fromTransform((_, scope) => readableStream
 }));
 var readableStreamToPullUnsafe = (options) => {
   const reader = options.readable.getReader();
-  const exit = options.exit ?? make16(undefined);
+  const exit = options.exit ?? make17(undefined);
   const pull = suspend2(() => {
     if (exit.current)
       return exit.current;
@@ -10506,7 +10703,7 @@ var readableStreamToPullUnsafe = (options) => {
       try: () => reader.read(),
       catch: options.onError
     }), {
-      onFailure: (cause) => exit.current ?? failCause3(cause),
+      onFailure: (cause) => exit.current ?? failCause4(cause),
       onSuccess: ({
         done,
         value
@@ -10519,7 +10716,7 @@ var readableStreamToPullUnsafe = (options) => {
   });
   return as2(addFinalizer2(options.scope, options.releaseLockOnEnd ? sync3(() => reader.releaseLock()) : promise2(() => reader.cancel().catch((error) => reader.closed.then(() => Promise.reject(error), constVoid))).pipe(ensuring2(sync3(() => reader.releaseLock())))), pull);
 };
-var map9 = /* @__PURE__ */ dual(2, (self, f) => transformPull(self, (pull) => sync3(() => {
+var map8 = /* @__PURE__ */ dual(2, (self, f) => transformPull(self, (pull) => sync3(() => {
   let i = 0;
   return map6(pull, (o) => f(o, i++));
 })));
@@ -10548,7 +10745,7 @@ var flatMapSequential = (self, f) => fromTransform((upstream, scope) => map6(toT
   });
   return suspend2(() => childPull ?? makePull);
 }));
-var flatMapConcurrent = (self, f, options) => self.pipe(map9(f), mergeAll3(options));
+var flatMapConcurrent = (self, f, options) => self.pipe(map8(f), mergeAll3(options));
 var flatten5 = (channels) => flatMap4(channels, identity);
 var flattenArray = (self) => transformPull(self, (pull) => {
   let array;
@@ -10589,7 +10786,7 @@ var mapAccum = /* @__PURE__ */ dual((args) => isChannel(args[0]), (self, initial
     onFailure(cause_) {
       cause = cause_;
       const b = options?.onHalt && options.onHalt(state);
-      return b && b.length > 0 ? succeed6([state, b]) : failCause3(cause_);
+      return b && b.length > 0 ? succeed6([state, b]) : failCause4(cause_);
     },
     onSuccess(a) {
       const b = f(state, a);
@@ -10599,7 +10796,7 @@ var mapAccum = /* @__PURE__ */ dual((args) => isChannel(args[0]), (self, initial
   const pump = suspend2(function loop() {
     if (current === undefined) {
       if (cause)
-        return failCause3(cause);
+        return failCause4(cause);
       return flatMap3(pullNext, ([newState, values]) => {
         state = newState;
         if (values.length === 0) {
@@ -10629,7 +10826,7 @@ var mergeAll3 = /* @__PURE__ */ dual(2, (channels, {
 }) => fromTransformBracket(fnUntraced2(function* (upstream, scope, forkedScope) {
   const concurrencyN = concurrency === "unbounded" ? Number.MAX_SAFE_INTEGER : Math.max(1, concurrency);
   const semaphore = switch_ ? undefined : makeUnsafe4(concurrencyN);
-  const doneLatch = yield* make15(true);
+  const doneLatch = yield* make16(true);
   const fibers = new Map;
   const queue = yield* bounded(bufferSize);
   yield* addFinalizer2(forkedScope, shutdown(queue));
@@ -10665,7 +10862,7 @@ var mergeAll3 = /* @__PURE__ */ dual(2, (channels, {
           return;
         const failure = asVoidAll([exit, closeExit]);
         if (isFailure3(failure))
-          yield* failCause4(queue, failure.cause);
+          yield* failCause5(queue, failure.cause);
         fibers.delete(fiber);
         if (semaphore)
           yield* semaphore.release(1);
@@ -10678,9 +10875,9 @@ var mergeAll3 = /* @__PURE__ */ dual(2, (channels, {
   }).pipe(catchCause2((cause) => {
     const halt = filterDone(cause);
     if (isSuccess2(halt)) {
-      return doneLatch.whenOpen(failCause4(queue, cause));
+      return doneLatch.whenOpen(failCause5(queue, cause));
     }
-    return failCause4(queue, cause);
+    return failCause5(queue, cause);
   }), forkIn2(forkedScope));
   return take2(queue);
 })));
@@ -10692,18 +10889,18 @@ var merge3 = /* @__PURE__ */ dual((args) => isChannel(args[0]) && isChannel(args
   function onExit(side, cause) {
     done++;
     if (!isDoneCause(cause)) {
-      return failCause4(queue, cause);
+      return failCause5(queue, cause);
     }
     switch (strategy) {
       case "both": {
-        return done === 2 ? failCause4(queue, cause) : void_3;
+        return done === 2 ? failCause5(queue, cause) : void_3;
       }
       case "left":
       case "right": {
-        return side === strategy ? failCause4(queue, cause) : void_3;
+        return side === strategy ? failCause5(queue, cause) : void_3;
       }
       case "either": {
-        return failCause4(queue, cause);
+        return failCause5(queue, cause);
       }
     }
   }
@@ -10780,7 +10977,7 @@ var splitLines = () => fromTransform((upstream, _scope) => sync3(() => {
     }
     return matchEffect2(upstream, {
       onSuccess: loop,
-      onFailure: failCause3,
+      onFailure: failCause4,
       onDone: (leftover) => {
         done = some2(leftover);
         if (stringBuilder.length > 0) {
@@ -10804,7 +11001,7 @@ var decodeText = (encoding, options) => fromTransform((upstream, _scope) => sync
   const streamOptions = {
     stream: true
   };
-  let pull = upstream.pipe(map6(map3((bytes) => decoder.decode(bytes, streamOptions))), catchDone((leftover) => {
+  let pull = upstream.pipe(map6(map2((bytes) => decoder.decode(bytes, streamOptions))), catchDone((leftover) => {
     pull = done2(leftover);
     const last = decoder.decode();
     return last.length > 0 ? succeed6(of(last)) : pull;
@@ -10814,9 +11011,9 @@ var decodeText = (encoding, options) => fromTransform((upstream, _scope) => sync
 var pipeTo = /* @__PURE__ */ dual(2, (self, that) => fromTransform((upstream, scope) => flatMap3(toTransform(self)(upstream, scope), (upstream) => toTransform(that)(upstream, scope))));
 var isUpstreamFailure = (reason) => reason._tag === "Die" && isDone2(reason.defect) && isCause2(reason.defect.value);
 var hasUpstreamFailure = (cause) => cause.reasons.some(isUpstreamFailure);
-var upstreamFailureToDefect = (pull) => catchCause2(pull, (cause) => isDoneCause(cause) ? failCause3(cause) : die3(Done2(cause)));
+var upstreamFailureToDefect = (pull) => catchCause2(pull, (cause) => isDoneCause(cause) ? failCause4(cause) : die3(Done2(cause)));
 var unwrapUpstreamFailure = (cause) => hasUpstreamFailure(cause) ? fromReasons(cause.reasons.flatMap((reason) => isUpstreamFailure(reason) ? reason.defect.value.reasons : [reason])) : cause;
-var restoreUpstreamFailure = (effect) => catchCause2(effect, (cause) => failCause3(unwrapUpstreamFailure(cause)));
+var restoreUpstreamFailure = (effect) => catchCause2(effect, (cause) => failCause4(unwrapUpstreamFailure(cause)));
 var unwrap2 = (channel) => fromTransform((upstream, scope) => {
   let pull;
   return succeed6(suspend2(() => {
@@ -10874,6 +11071,214 @@ var runFold = /* @__PURE__ */ dual(3, (self, initial, f) => suspend2(() => {
   }), () => succeed6(state));
 }));
 var toPullScoped = (self, scope) => toTransform(self)(done2(), scope);
+// node_modules/effect/dist/internal/pathFilter.js
+var TypeId21 = "~effect/PathFilter";
+var isFilter = (u) => hasProperty2(u, TypeId21);
+var splitScope = (scope) => {
+  if (scope === "") {
+    return [];
+  }
+  const segments = scope.split("/");
+  for (const segment of segments) {
+    if (segment === "" || segment === "." || segment === "..") {
+      throw new Error(`PathFilter scope must not contain empty, "." or ".." segments: ${scope}`);
+    }
+  }
+  return segments;
+};
+var incrementals = /* @__PURE__ */ new WeakMap;
+var register = (matcher, incremental) => {
+  incrementals.set(matcher, incremental);
+  return matcher;
+};
+var fromMatcher = (matcher, directory = true) => ({
+  initial: "",
+  step: (path, name) => path === "" ? name : `${path}/${name}`,
+  accepts: (path, isDirectory) => matcher.match(path, isDirectory),
+  matchesBelow: (path) => matcher.matchesBelow === undefined || matcher.matchesBelow(path),
+  directory
+});
+
+class Pending {
+  depth;
+  constructor(depth) {
+    this.depth = depth;
+  }
+}
+var outside = /* @__PURE__ */ new Pending(-1);
+var linkBaseline = -2;
+var compileRule = (rule) => {
+  const pending = [];
+  for (let depth = 0;depth <= rule.scope.length; depth++) {
+    pending.push(new Pending(depth));
+  }
+  return {
+    include: rule._tag === "Include",
+    inherit: rule.subtree === "inherit",
+    barrier: rule.subtree === "barrier",
+    directoryOnly: rule.directoryOnly,
+    scope: rule.scope,
+    incremental: incrementals.get(rule.matcher) ?? fromMatcher(rule.matcher),
+    pending
+  };
+};
+var advance = (rule, state, name, explicit) => {
+  const step = explicit ? rule.incremental.stepExplicit : rule.incremental.step;
+  if (!(state instanceof Pending)) {
+    return step === undefined ? outside : step(state, name);
+  }
+  if (state === outside) {
+    return outside;
+  }
+  if (state.depth < rule.scope.length) {
+    return rule.scope[state.depth] === name ? rule.pending[state.depth + 1] : outside;
+  }
+  return step === undefined ? outside : step(rule.incremental.initial, name);
+};
+var accepted = (rule, state, directory) => !(state instanceof Pending) && (directory || !rule.directoryOnly) && rule.incremental.accepts(state, directory);
+var reachable = (rule, state) => {
+  if (!(state instanceof Pending)) {
+    return rule.incremental.matchesBelow(state);
+  }
+  if (state === outside) {
+    return false;
+  }
+  return state.depth < rule.scope.length || rule.incremental.matchesBelow(rule.incremental.initial);
+};
+var literals = (rule, state) => {
+  if (state instanceof Pending && state.depth < rule.scope.length) {
+    return [rule.scope[state.depth]];
+  }
+  return rule.incremental.literals?.(state instanceof Pending ? rule.incremental.initial : state);
+};
+var isUnlisted = (name) => name === "." || name === "..";
+var prunedBelow = {
+  prune: true,
+  reached: false,
+  candidates: []
+};
+var make18 = (rules, defaultExcluded) => {
+  const compiled = rules.map(compileRule);
+  const excluded = (decision) => decision >= 0 ? !compiled[decision].include : decision === linkBaseline || defaultExcluded;
+  const below = (states, inherited) => {
+    if (!excluded(inherited)) {
+      return {
+        prune: false,
+        reached: inherited >= 0,
+        candidates: undefined
+      };
+    }
+    let reached = false;
+    let candidates = [];
+    for (let i = Math.max(inherited + 1, 0);i < compiled.length; i++) {
+      const rule = compiled[i];
+      if (!rule.include || !reachable(rule, states[i])) {
+        continue;
+      }
+      reached = true;
+      const names = candidates && literals(rule, states[i]);
+      candidates = names && candidates.concat(names.filter((name) => !isUnlisted(name)));
+    }
+    return {
+      prune: !reached,
+      reached,
+      candidates: reached ? candidates : []
+    };
+  };
+  const step = (state, name, directory, link) => {
+    if (state.barrier !== -1) {
+      return {
+        state,
+        decision: state.barrier,
+        excluded: true,
+        ...prunedBelow
+      };
+    }
+    const next = new Array(compiled.length);
+    let decision = state.inherited;
+    let inherited = state.inherited;
+    for (let i = 0;i < compiled.length; i++) {
+      const rule = compiled[i];
+      const value = advance(rule, state.rules[i], name, false);
+      next[i] = value;
+      if (accepted(rule, value, directory)) {
+        if (rule.inherit && i > inherited && rule.include === excluded(decision)) {
+          inherited = i;
+        }
+        if (i > decision) {
+          decision = i;
+        }
+      }
+    }
+    const rule = compiled[decision];
+    const isExcluded = excluded(decision);
+    if (isExcluded && rule?.barrier) {
+      return {
+        state: {
+          rules: next,
+          inherited,
+          barrier: decision
+        },
+        decision,
+        excluded: true,
+        ...prunedBelow
+      };
+    }
+    let children = next;
+    if (link) {
+      children = compiled.map((rule, i) => rule.include ? advance(rule, state.rules[i], name, true) : next[i]);
+      if (inherited >= 0 && compiled[inherited].include && !(inherited !== state.inherited && accepted(compiled[inherited], children[inherited], directory))) {
+        inherited = linkBaseline;
+      }
+    }
+    return {
+      state: {
+        rules: children,
+        inherited,
+        barrier: -1
+      },
+      decision,
+      excluded: isExcluded,
+      ...below(children, inherited)
+    };
+  };
+  const initial = {
+    rules: compiled.map((rule) => rule.pending[0]),
+    inherited: -1,
+    barrier: -1
+  };
+  return {
+    initial,
+    root: below(initial.rules, -1),
+    needsDirectory: compiled.some((rule) => rule.directoryOnly || rule.incremental.directory),
+    step,
+    excluded
+  };
+};
+var evaluators = /* @__PURE__ */ new WeakMap;
+var evaluator = (filter) => {
+  let evaluator = evaluators.get(filter);
+  if (evaluator === undefined) {
+    evaluator = make18(filter.rules, filter.default === "exclude");
+    evaluators.set(filter, evaluator);
+  }
+  return evaluator;
+};
+var leaves = (filter) => [filter, ...filter.restrictions];
+var evaluate2 = (evaluator, segments, directory) => {
+  let state = evaluator.initial;
+  let decision = -1;
+  for (let i = 0;i < segments.length; i++) {
+    const visit = evaluator.step(state, segments[i], i < segments.length - 1 || directory, false);
+    decision = visit.decision;
+    if (visit.state.barrier !== -1) {
+      return decision;
+    }
+    state = visit.state;
+  }
+  return decision;
+};
+
 // node_modules/effect/dist/internal/glob.js
 var maxExpansions = 1e4;
 var maxExpandedLength = 2 ** 22;
@@ -10889,6 +11294,9 @@ var compile2 = (patterns, dot) => {
       }
     }
   }
+  return fromNodes(nodes, starts, dot);
+};
+var fromNodes = (nodes, starts, dot) => {
   const initial = closure(nodes, starts);
   return {
     nodes,
@@ -11047,17 +11455,17 @@ var compileSegment = (chars) => {
       });
     }
   }
-  if (!magic) {
-    return {
-      _tag: "Literal",
-      value: literal
-    };
-  }
+  return magic ? makeWildcard(tokens) : {
+    _tag: "Literal",
+    value: literal
+  };
+};
+var makeWildcard = (tokens) => {
   const first = tokens[0];
   return {
     _tag: "Wildcard",
     tokens,
-    leadingDot: first._tag === "Char" && first.code === 46,
+    leadingDot: first?._tag === "Char" && first.code === 46,
     affixes: compileAffixes(tokens)
   };
 };
@@ -11400,15 +11808,95 @@ var canDescend = (compiled, states) => {
   }
   return false;
 };
-var needsDirectory = (compiled, states) => {
-  for (const state of states) {
-    const node = compiled.nodes[state];
-    if (node._tag === "End" && node.directoryOnly) {
-      return true;
+var stepMasks = (compiled, masks, states, name, root, explicit = false) => {
+  let next = !explicit && !root && name !== "." && name !== ".." && (compiled.dot || !name.startsWith(".")) ? states & masks.globstar : 0;
+  let segments = states & ~(masks.globstar | masks.end);
+  while (segments !== 0) {
+    const bit = segments & -segments;
+    segments ^= bit;
+    const node = compiled.nodes[31 - Math.clz32(bit)];
+    if (node._tag === "Literal" ? node.value === name : node._tag === "Wildcard" && !root && matchWildcard(node, name, compiled.dot)) {
+      next |= bit << 1;
     }
   }
-  return false;
+  return next | (next & masks.globstar) << 1;
 };
+var literalNames = (compiled, states) => {
+  const names = [];
+  for (const state of states) {
+    const node = compiled.nodes[state];
+    if (node._tag === "Literal") {
+      names.push(node.value);
+    } else if (node._tag !== "End") {
+      return;
+    }
+  }
+  return names;
+};
+var bits = function* (mask) {
+  while (mask !== 0) {
+    const bit = mask & -mask;
+    mask ^= bit;
+    yield 31 - Math.clz32(bit);
+  }
+};
+var incremental = (compiled) => {
+  const {
+    masks
+  } = compiled;
+  if (masks !== undefined) {
+    return {
+      initial: masks.initial,
+      step: (states, name) => stepMasks(compiled, masks, states, name, false),
+      stepExplicit: (states, name) => stepMasks(compiled, masks, states, name, false, true),
+      accepts: (states, directory) => (states & (directory ? masks.end : masks.endFile)) !== 0,
+      matchesBelow: (states) => (states & ~masks.end) !== 0,
+      literals: (states) => literalNames(compiled, bits(states)),
+      directory: masks.end !== masks.endFile
+    };
+  }
+  return {
+    initial: compiled.initial,
+    step: (states, name) => union2(step(compiled, states, name)),
+    stepExplicit: (states, name) => step(compiled, states, name).explicit,
+    accepts: (states, directory) => accepts(compiled, states, directory),
+    matchesBelow: (states) => canDescend(compiled, states),
+    literals: (states) => literalNames(compiled, states),
+    directory: compiled.nodes.some((node) => node._tag === "End" && node.directoryOnly)
+  };
+};
+var pathMatcher = (compiled) => {
+  const machine = incremental(compiled);
+  const run = (path) => {
+    let state = machine.initial;
+    let empty = true;
+    for (const name of path.split("/")) {
+      if (name !== "" && name !== ".") {
+        state = machine.step(state, name);
+        empty = false;
+      }
+    }
+    return {
+      state,
+      empty
+    };
+  };
+  return register({
+    match: (path, directory) => {
+      const {
+        empty,
+        state
+      } = run(path);
+      return !empty && machine.accepts(state, directory);
+    },
+    matchesBelow: (directory) => machine.matchesBelow(run(directory).state)
+  }, machine);
+};
+var isRelativePattern = (pattern) => namesSegments(pattern, false);
+var namesSegments = (pattern, absolute) => expandBraces(pattern).every((expanded) => (absolute || !isAbsolute(expanded)) && splitSegments(expanded).every((segment) => {
+  const decoded = segment.replace(/\\(.)/gsu, "$1");
+  return decoded !== ".." && !decoded.includes("/");
+}));
 var join2 = (parent, name) => {
   if (parent === "") {
     return name === "" ? "/" : name;
@@ -11420,79 +11908,114 @@ var isIgnorable = (error) => isMissing(error) || error.reason._tag === "Permissi
 var isNotLink = (error) => isIgnorable(error) || error.reason._tag === "Unknown";
 var DIRECTORY_CONCURRENCY = 16;
 var byName = /* @__PURE__ */ mapInput(String2, (entry) => entry.name);
-var make17 = (fs) => (pattern, options) => walk(fs, compile2([pattern], options?.dot ?? false), options);
-var walk = /* @__PURE__ */ fnUntraced2(function* (fs, compiled, options) {
-  if (compiled.initial.size === 0) {
+var make19 = (fs, filters) => (input, options) => {
+  let filter;
+  let absolute;
+  try {
+    absolute = compileAbsolute(input);
+    filter = absolute === undefined ? filters.fromInput(input) : filters.select([filters.include(absolute.matcher)]);
+  } catch (error) {
+    return die3(error);
+  }
+  if (absolute === undefined) {
+    return walk(fs, filter, options?.root ?? "");
+  }
+  const {
+    includesRoot,
+    root
+  } = absolute;
+  const paths = map6(walk(fs, filter, root), map2((path) => join2(root, path)));
+  if (!includesRoot) {
+    return paths;
+  }
+  return zipWith2(fs.stat(root).pipe(as2(true), catchIf2(isMissing, () => succeed6(false))), paths, (exists, paths) => exists ? [root, ...paths] : paths);
+};
+var compileAbsolute = (input) => {
+  if (typeof input !== "string" || !isAbsolute(input) || isUnc(input)) {
+    return;
+  }
+  if (!namesSegments(input, true)) {
+    throw new Error(`FileSystem.glob patterns must not contain ".." segments or escaped "/": ${input}`);
+  }
+  const root = input.startsWith("/") ? "/" : input.slice(0, 3);
+  const compiled = compile2([input], false);
+  const states = union2(step(compiled, compiled.initial, root === "/" ? "" : root));
+  return {
+    root,
+    matcher: pathMatcher(fromNodes(compiled.nodes, new Set(states), false)),
+    includesRoot: accepts(compiled, states, true)
+  };
+};
+var candidatesOf = (belows) => {
+  for (const below of belows) {
+    if (below.candidates !== undefined) {
+      return below.candidates;
+    }
+  }
+  return;
+};
+var walk = /* @__PURE__ */ fnUntraced2(function* (fs, filter, root) {
+  const evaluators = leaves(filter).map(evaluator);
+  const roots = evaluators.map((evaluator) => evaluator.root);
+  if (roots.some((below) => below.prune)) {
     return [];
   }
-  const root = options?.root ?? "";
-  const excludes = compile2(options?.exclude ?? [], true);
-  const excludeNeedsDirectory = excludes.nodes.some((node) => node._tag === "End" && node.directoryOnly);
-  const toFsPath = (relative) => isAbsolute(relative) ? relative : relative === "" ? root === "" ? "." : root : join2(root, relative);
-  const isUnlisted = (value) => value === "." || value === ".." || isRoot(value);
-  const probe = (parent, name, named) => {
+  const needsDirectory = evaluators.some((evaluator) => evaluator.needsDirectory);
+  const toFsPath = (relative) => relative === "" ? root === "" ? "." : root : join2(root, relative);
+  const probe = (parent, name) => {
     const path = toFsPath(join2(parent, name));
-    return fs.stat(path).pipe(map6((info) => info.type), catchReason2("PlatformError", "NotFound", () => fs.readLink(path).pipe(as2("SymbolicLink"), catchIf2(isNotLink, () => succeed6(undefined)))), catchIf2(named ? isMissing : isIgnorable, () => succeed6(undefined)), map6((type) => type === undefined ? undefined : {
+    return fs.stat(path).pipe(map6((info) => info.type), catchReason2("PlatformError", "NotFound", () => fs.readLink(path).pipe(as2("SymbolicLink"), catchIf2(isNotLink, () => succeed6(undefined)))), catchIf2(isMissing, () => succeed6(undefined)), flatMap3((type) => type === "Directory" ? fs.readLink(path).pipe(as2("SymbolicLink"), catchIf2(isNotLink, () => succeed6(type))) : succeed6(type)), map6((type) => type === undefined ? undefined : {
       name,
       type
     }));
   };
-  const entries = (relative, states, named) => {
-    const literals = new Set;
-    let listed = !named;
-    for (const state of states) {
-      const node = compiled.nodes[state];
-      if (node._tag === "Literal") {
-        literals.add(node.value);
-      } else if (node._tag !== "End") {
-        listed = true;
-      }
-    }
-    const probed = listed ? [...literals].filter(isUnlisted) : [...literals];
-    return zipWith2(listed ? catchIf2(fs.readDirectoryEntries(toFsPath(relative)), named ? isMissing : isIgnorable, () => succeed6([])) : succeed6([]), forEach2(probed, (name) => probe(relative, name, named), {
-      concurrency: 16
-    }), (listing, found) => ({
-      entries: sort([...listing, ...found.filter(isNotUndefined)], byName),
-      named: named && !listed
-    }));
-  };
+  const entries = (relative, candidates, named) => named && candidates !== undefined ? map6(forEach2(new Set(candidates), (name) => probe(relative, name), {
+    concurrency: 16
+  }), (found) => ({
+    entries: sort(found.filter(isNotUndefined), byName),
+    named: true
+  })) : map6(catchIf2(fs.readDirectoryEntries(toFsPath(relative)), named ? isMissing : isIgnorable, () => succeed6([])), (listing) => ({
+    entries: sort(listing, byName),
+    named: false
+  }));
   const visit = ({
     name,
     type
-  }, parent, states, excluded) => {
-    const result = step(compiled, states, name);
-    const next = union2(result);
-    if (next.size === 0) {
-      return;
-    }
+  }, parent, states) => {
     const relative = join2(parent, name);
-    const nextExcluded = union2(step(excludes, excluded, name));
-    const descend = canDescend(compiled, next);
-    const child = (isDirectory, link) => {
-      const accepted = accepts(compiled, next, isDirectory);
-      if (!accepted && (!isDirectory || !descend) || accepts(excludes, nextExcluded, isDirectory)) {
+    const step = (own, link) => evaluators.map((evaluator, i) => evaluator.step(states[i], name, own, link));
+    const child = (visits, isDirectory, link) => {
+      const accepted = visits.every((visit) => !visit.excluded);
+      const descend = isDirectory && visits.every((visit) => !visit.prune) && (!link || visits.some((visit) => visit.reached));
+      if (!accepted && !descend) {
         return;
       }
       return {
         relative,
         accepted,
-        excluded: nextExcluded,
-        next: !isDirectory || !descend ? undefined : !link || result.globstar.size === 0 ? next : canDescend(compiled, result.explicit) ? result.explicit : undefined
+        states: visits.map((visit) => visit.state),
+        descend,
+        candidates: descend ? candidatesOf(visits) : undefined
       };
     };
-    if (!descend && !needsDirectory(compiled, next) && !excludeNeedsDirectory) {
-      return child(false, false);
+    if (type === "Directory" || type === "File") {
+      return child(step(type === "Directory", false), type === "Directory", false);
     }
-    if (type !== "Unknown" && type !== "SymbolicLink") {
-      return child(type === "Directory", false);
+    if (!needsDirectory) {
+      const visits = step(false, false);
+      if (visits.some((visit) => visit.prune)) {
+        return child(visits, false, false);
+      }
     }
     const path = toFsPath(relative);
     return fs.stat(path).pipe(map6((info) => info.type === "Directory"), catchIf2(isIgnorable, () => succeed6(false)), flatMap3((isDirectory) => {
-      const resolved = child(isDirectory, type === "SymbolicLink");
-      if (type === "SymbolicLink" || resolved?.next === undefined || result.globstar.size === 0) {
-        return succeed6(resolved);
+      if (!isDirectory) {
+        return succeed6(child(step(false, false), false, false));
       }
-      return fs.readLink(path).pipe(as2(child(isDirectory, true)), catchIf2(isNotLink, () => succeed6(resolved)));
+      if (type === "SymbolicLink") {
+        return succeed6(child(step(false, true), true, true));
+      }
+      return fs.readLink(path).pipe(as2(child(step(false, true), true, true)), catchIf2(isNotLink, () => succeed6(child(step(true, false), true, false))));
     }));
   };
   let slots = DIRECTORY_CONCURRENCY;
@@ -11500,17 +12023,17 @@ var walk = /* @__PURE__ */ fnUntraced2(function* (fs, compiled, options) {
   const failed = makeUnsafe2();
   const fork = (walk) => walk.pipe(onError2((cause) => sync3(() => {
     if (!finishing) {
-      doneUnsafe(failed, failCause3(cause));
+      doneUnsafe(failed, failCause4(cause));
     }
   })), ensuring2(sync3(() => {
     slots++;
   })), forkChild2);
-  const directory = fnUntraced2(function* (relative, states, excluded, named) {
-    const listing = yield* entries(relative, states, named);
+  const directory = fnUntraced2(function* (relative, states, candidates, named) {
+    const listing = yield* entries(relative, candidates, named);
     const children = [];
     const pending = [];
     for (const entry of listing.entries) {
-      const child = visit(entry, relative, states, excluded);
+      const child = visit(entry, relative, states);
       if (isEffect2(child)) {
         const index = children.push(undefined) - 1;
         pending.push(map6(child, (child) => {
@@ -11528,8 +12051,8 @@ var walk = /* @__PURE__ */ fnUntraced2(function* (fs, compiled, options) {
     }
     const subtrees = [];
     for (const child of children) {
-      if (child?.next !== undefined) {
-        const walk = directory(child.relative, child.next, child.excluded, listing.named);
+      if (child?.descend) {
+        const walk = directory(child.relative, child.states, child.candidates, listing.named);
         if (slots > 0) {
           slots--;
           subtrees.push(join(yield* fork(walk)));
@@ -11547,7 +12070,7 @@ var walk = /* @__PURE__ */ fnUntraced2(function* (fs, compiled, options) {
       if (child.accepted) {
         out.push(child.relative);
       }
-      if (child.next !== undefined) {
+      if (child.descend) {
         for (const path of yield* subtrees[index++]) {
           out.push(path);
         }
@@ -11555,13 +12078,157 @@ var walk = /* @__PURE__ */ fnUntraced2(function* (fs, compiled, options) {
     }
     return out;
   });
-  return yield* raceFirst2(ensuring2(directory("", compiled.initial, excludes.initial, true), sync3(() => {
+  return yield* raceFirst2(ensuring2(directory("", evaluators.map((evaluator) => evaluator.initial), candidatesOf(roots), true), sync3(() => {
     finishing = true;
   })), _await(failed));
 });
 
+// node_modules/effect/dist/PathFilter.js
+var TypeId22 = TypeId21;
+var PathFilterProto = {
+  [TypeId22]: TypeId22,
+  toJSON() {
+    return {
+      _id: "PathFilter",
+      rules: this.rules.map(({
+        _tag,
+        directoryOnly,
+        scope,
+        subtree
+      }) => ({
+        _tag,
+        directoryOnly,
+        scope,
+        subtree
+      })),
+      default: this.default,
+      restrictions: this.restrictions.map((restriction) => restriction.toJSON())
+    };
+  },
+  toString() {
+    return `PathFilter(${format(this.toJSON())})`;
+  },
+  [NodeInspectSymbol]() {
+    return this.toJSON();
+  },
+  pipe() {
+    return pipeArguments(this, arguments);
+  }
+};
+var isPathFilter = (u) => isFilter(u);
+var make20 = (rules) => makeFilter3(Array.from(rules), "include", []);
+var makeFilter3 = (rules, defaultResult, restrictions) => {
+  const self = Object.create(PathFilterProto);
+  self.rules = rules;
+  self.default = defaultResult;
+  self.restrictions = restrictions;
+  return self;
+};
+var empty7 = /* @__PURE__ */ make20([]);
+var fromInput3 = (input) => {
+  if (isPathFilter(input)) {
+    return input;
+  }
+  const items = typeof input === "string" ? [input] : Array.from(input);
+  const selects = items.some((item) => typeof item === "string" && !item.startsWith("!"));
+  return makeFilter3(toRules(items, false), selects ? "exclude" : "include", []);
+};
+var select = (rules, options) => makeFilter3(toRules(typeof rules === "string" ? [rules] : Array.from(rules), options?.dot ?? false), "exclude", []);
+var toRules = (items, dot) => items.map((item) => typeof item !== "string" ? item : item.startsWith("!") ? exclude(item.slice(1)) : include(item, {
+  dot
+}));
+var toMatcher = (pattern, dot) => {
+  if (typeof pattern !== "string") {
+    return pattern;
+  }
+  if (!isRelativePattern(pattern)) {
+    throw new Error(`PathFilter patterns must be relative, without ".." segments or escaped "/": ${pattern}`);
+  }
+  return pathMatcher(compile2([pattern], dot ?? true));
+};
+var exclude = (pattern, options) => ({
+  _tag: "Exclude",
+  matcher: toMatcher(pattern, options?.dot),
+  directoryOnly: options?.directoryOnly ?? false,
+  scope: splitScope(options?.scope ?? ""),
+  subtree: options?.subtree ?? "barrier"
+});
+var include = (pattern, options) => ({
+  _tag: "Include",
+  matcher: toMatcher(pattern, options?.dot),
+  directoryOnly: options?.directoryOnly ?? false,
+  scope: splitScope(options?.scope ?? ""),
+  subtree: options?.subtree ?? "self"
+});
+var concat = /* @__PURE__ */ dual(2, (self, that) => {
+  const left = fromInput3(self);
+  const right = fromInput3(that);
+  if (left.restrictions.length > 0 || right.restrictions.length > 0) {
+    throw new Error("PathFilter.concat cannot combine restricted filters; restrict the combined rules instead");
+  }
+  if (left.default !== right.default) {
+    throw new Error(`PathFilter.concat requires filters with the same default, not ${left.default} and ${right.default}`);
+  }
+  return makeFilter3([...left.rules, ...right.rules], left.default, []);
+});
+var restrict = /* @__PURE__ */ dual(2, (self, by) => {
+  const left = fromInput3(self);
+  const right = fromInput3(by);
+  const head = right.restrictions.length === 0 ? right : makeFilter3(right.rules, right.default, []);
+  return makeFilter3(left.rules, left.default, [...left.restrictions, head, ...right.restrictions]);
+});
+var none3 = {
+  _tag: "None"
+};
+var segmentsOf = (path) => {
+  const segments = [];
+  for (const segment of path.split("/")) {
+    if (segment === "..") {
+      throw new Error(`PathFilter paths must not contain ".." segments: ${path}`);
+    }
+    if (segment !== "" && segment !== ".") {
+      segments.push(segment);
+    }
+  }
+  return segments;
+};
+var match6 = /* @__PURE__ */ dual((args) => isPathFilter(args[0]), (self, path, options) => {
+  const segments = segmentsOf(path);
+  const directory = options?.directory ?? false;
+  for (let i = self.restrictions.length - 1;i >= 0; i--) {
+    const restriction = self.restrictions[i];
+    const evaluator2 = evaluator(restriction);
+    const decision = evaluate2(evaluator2, segments, directory);
+    if (evaluator2.excluded(decision)) {
+      return toMatch(restriction, decision);
+    }
+  }
+  return toMatch(self, evaluate2(evaluator(self), segments, directory));
+});
+var toMatch = (filter, decision) => {
+  if (decision < 0) {
+    return none3;
+  }
+  const rule = filter.rules[decision];
+  return rule._tag === "Exclude" ? {
+    _tag: "Exclude",
+    rule
+  } : {
+    _tag: "Include",
+    rule
+  };
+};
+var excludes = /* @__PURE__ */ dual((args) => isPathFilter(args[0]), (self, path, options) => {
+  const segments = segmentsOf(path);
+  const directory = options?.directory ?? false;
+  return leaves(self).some((leaf) => {
+    const evaluator2 = evaluator(leaf);
+    return evaluator2.excluded(evaluate2(evaluator2, segments, directory));
+  });
+});
+
 // node_modules/effect/dist/PlatformError.js
-var TypeId20 = "~effect/PlatformError";
+var TypeId23 = "~effect/PlatformError";
 
 class BadArgument extends (/* @__PURE__ */ TaggedError2("BadArgument")) {
   get message() {
@@ -11588,7 +12255,7 @@ class PlatformError extends (/* @__PURE__ */ TaggedError2("PlatformError")) {
       });
     }
   }
-  [TypeId20] = TypeId20;
+  [TypeId23] = TypeId23;
   get message() {
     return this.reason.message;
   }
@@ -11597,7 +12264,7 @@ var systemError = (options) => new PlatformError(new SystemError(options));
 var badArgument = (options) => new PlatformError(new BadArgument(options));
 
 // node_modules/effect/dist/internal/stream.js
-var TypeId21 = "~effect/Stream";
+var TypeId24 = "~effect/Stream";
 var streamVariance = {
   _R: identity,
   _E: identity,
@@ -11607,7 +12274,7 @@ var Stream = function(channel) {
   this.channel = channel;
 };
 Stream.prototype = {
-  [TypeId21]: streamVariance,
+  [TypeId24]: streamVariance,
   pipe() {
     return pipeArguments(this, arguments);
   }
@@ -11615,7 +12282,7 @@ Stream.prototype = {
 var fromChannel = (channel) => new Stream(channel);
 
 // node_modules/effect/dist/Sink.js
-var TypeId22 = "~effect/Sink";
+var TypeId25 = "~effect/Sink";
 var endVoid = /* @__PURE__ */ succeed6([undefined]);
 var sinkVariance = {
   _A: identity,
@@ -11625,12 +12292,12 @@ var sinkVariance = {
   _R: identity
 };
 var SinkProto = {
-  [TypeId22]: sinkVariance,
+  [TypeId25]: sinkVariance,
   pipe() {
     return pipeArguments(this, arguments);
   }
 };
-var isSink = (u) => hasProperty2(u, TypeId22);
+var isSink = (u) => hasProperty2(u, TypeId25);
 var fromChannel2 = (channel) => fromTransform2((upstream, scope) => toTransform(channel)(upstream, scope).pipe(flatMap3(forever3({
   disableYield: true
 })), catchDone(succeed6)));
@@ -11652,7 +12319,7 @@ var forEachArray = (f) => fromTransform2((upstream) => upstream.pipe(flatMap3(f)
 var unwrap3 = (effect) => fromChannel2(unwrap2(map6(effect, toChannel)));
 
 // node_modules/effect/dist/internal/rcRef.js
-var TypeId23 = "~effect/RcRef";
+var TypeId26 = "~effect/RcRef";
 var stateEmpty = {
   _tag: "Empty"
 };
@@ -11665,7 +12332,7 @@ var variance2 = {
 };
 
 class RcRefImpl {
-  [TypeId23] = variance2;
+  [TypeId26] = variance2;
   pipe() {
     return pipeArguments(this, arguments);
   }
@@ -11681,7 +12348,7 @@ class RcRefImpl {
     this.idleTimeToLive = idleTimeToLive;
   }
 }
-var make18 = (options) => withFiber2((fiber) => {
+var make21 = (options) => withFiber2((fiber) => {
   const context = fiber.context;
   const scope = get(context, Scope);
   const ref = new RcRefImpl(options.acquire, context, scope, options.idleTimeToLive !== undefined ? fromInputUnsafe(options.idleTimeToLive) : undefined);
@@ -11790,19 +12457,19 @@ var release = (self, state) => {
 };
 
 // node_modules/effect/dist/RcRef.js
-var make19 = make18;
+var make22 = make21;
 var get3 = get2;
 
 // node_modules/effect/dist/Stream.js
-var TypeId24 = "~effect/Stream";
-var isStream = (u) => hasProperty2(u, TypeId24);
+var TypeId27 = "~effect/Stream";
+var isStream = (u) => hasProperty2(u, TypeId27);
 var fromChannel3 = fromChannel;
 var fromEffect2 = (effect) => fromChannel3(fromEffect(map6(effect, of)));
 var fromPull2 = (pull) => fromChannel3(fromPull(pull));
 var transformPull2 = (self, f) => fromChannel3(fromTransform((_, scope) => flatMap3(toPullScoped(self.channel, scope), (pull) => f(pull, scope))));
 var toChannel2 = (stream) => stream.channel;
 var callback3 = (f, options) => fromChannel3(callbackArray(f, options));
-var empty6 = /* @__PURE__ */ fromChannel3(empty5);
+var empty8 = /* @__PURE__ */ fromChannel3(empty6);
 var succeed9 = (value) => fromChannel3(succeed8(of(value)));
 var suspend4 = (stream) => {
   const suspended = fromChannel3(suspend3(() => stream().channel));
@@ -11832,13 +12499,13 @@ var paginate = (s, f) => fromPull2(sync3(() => {
   });
 }));
 var unwrap4 = (effect) => fromChannel3(unwrap2(map6(effect, toChannel2)));
-var map10 = /* @__PURE__ */ dual(2, (self, f) => suspend4(() => {
+var map9 = /* @__PURE__ */ dual(2, (self, f) => suspend4(() => {
   let i = 0;
-  return fromChannel3(map9(self.channel, map3((o) => f(o, i++))));
+  return fromChannel3(map8(self.channel, map2((o) => f(o, i++))));
 }));
 var drain3 = (self) => fromChannel3(drain(self.channel));
 var drainFork = /* @__PURE__ */ dual(2, (self, that) => mergeEffect2(self, runDrain2(that)));
-var concat = /* @__PURE__ */ dual(2, (self, that) => {
+var concat2 = /* @__PURE__ */ dual(2, (self, that) => {
   const stream = fromChannel3(flatten5(fromIterator(() => concatChannels(self, that))));
   concatParts.set(stream, [self, that]);
   return stream;
@@ -11863,7 +12530,7 @@ function* concatChannels(self, that) {
     } catch (defect) {
       stack.push(die6(defect));
     }
-    yield empty5;
+    yield empty6;
   }
 }
 var merge4 = /* @__PURE__ */ dual((args) => isStream(args[0]) && isStream(args[1]), (self, that, options) => fromChannel3(merge3(toChannel2(self), toChannel2(that), options)));
@@ -11979,12 +12646,12 @@ var toReadableStreamWith = /* @__PURE__ */ dual((args) => isStream(args[0]), (se
 var toReadableStreamEffect = /* @__PURE__ */ dual((args) => isStream(args[0]), (self, options) => map6(context2(), (context) => toReadableStreamWith(self, context, options)));
 
 // node_modules/effect/dist/FileSystem.js
-var TypeId25 = "~effect/FileSystem";
+var TypeId28 = "~effect/FileSystem";
 var FileSystem = /* @__PURE__ */ Service("effect/FileSystem");
-var make20 = (impl) => FileSystem.of({
+var make23 = (impl) => FileSystem.of({
   ...impl,
-  [TypeId25]: TypeId25,
-  glob: make17(impl),
+  [TypeId28]: TypeId28,
+  glob: make19(impl, exports_PathFilter),
   exists: (path) => pipe(impl.access(path), as2(true), catchTag2("PlatformError", (e) => e.reason._tag === "NotFound" ? succeed6(false) : fail7(e))),
   readFileString: (path, encoding) => flatMap3(impl.readFile(path), (_) => try_3({
     try: () => new TextDecoder(encoding).decode(_),
@@ -12039,11 +12706,11 @@ class WatchBackend extends (/* @__PURE__ */ Service()("effect/FileSystem/WatchBa
 }
 
 // node_modules/effect/dist/Path.js
-var TypeId26 = "~effect/Path";
+var TypeId29 = "~effect/Path";
 var Path = /* @__PURE__ */ Service("effect/Path");
-var make21 = (impl) => Path.of({
+var make24 = (impl) => Path.of({
   ...impl,
-  [TypeId26]: TypeId26,
+  [TypeId29]: TypeId29,
   resolveWithin(root, input) {
     if (impl.parse(input).root !== "")
       return none2();
@@ -12096,7 +12763,7 @@ function makeProvider(load, mapInput) {
 function makeSource(get, transform) {
   return makeProvider((path) => get(transform(path)), (f) => makeSource(get, (path) => f(transform(path))));
 }
-function make22(get) {
+function make25(get) {
   return makeSource(get, identityPath);
 }
 function emptyStringAsMissing(value, preserveEmptyStrings) {
@@ -12105,14 +12772,14 @@ function emptyStringAsMissing(value, preserveEmptyStrings) {
 function fromEnvRecord(env, options) {
   const preserveEmptyStrings = options?.preserveEmptyStrings === true;
   const trie = buildEnvTrie(env);
-  return make22((path) => succeed6(nodeAtEnv(trie, env, path, preserveEmptyStrings)));
+  return make25((path) => succeed6(nodeAtEnv(trie, env, path, preserveEmptyStrings)));
 }
 function fromEnv(options) {
   if (options?.env !== undefined) {
     return fromEnvRecord(options.env, options);
   }
   let provider;
-  return make22((path) => suspend2(() => (provider ??= fromEnvRecord({
+  return make25((path) => suspend2(() => (provider ??= fromEnvRecord({
     ...globalThis.process?.env,
     ...import.meta?.env
   }, options)).load(path)));
@@ -12159,7 +12826,7 @@ function trieNodeAt(root, path) {
 }
 
 // node_modules/effect/dist/Config.js
-var TypeId27 = "~effect/Config";
+var TypeId30 = "~effect/Config";
 class ConfigError {
   _tag = "ConfigError";
   name = "ConfigError";
@@ -12183,14 +12850,14 @@ var Proto7 = {
       return this.parse(fiber.getRef(ConfigProvider));
     }
   }),
-  [TypeId27]: TypeId27,
+  [TypeId30]: TypeId30,
   toJSON() {
     return {
       _id: "Config"
     };
   }
 };
-function make23(evaluator) {
+function make26(evaluator) {
   const self = Object.create(Proto7);
   self.evaluator = evaluator;
   self.parse = (provider) => flatMapEager2(evaluator(provider, []), fromResult2);
@@ -12198,20 +12865,20 @@ function make23(evaluator) {
 }
 var evaluateAt = (self, provider, pathPrefix) => self.evaluator(provider, pathPrefix);
 var orElse2 = /* @__PURE__ */ dual(2, (self, that) => {
-  return make23((provider, pathPrefix) => matchCauseEffect2(evaluateAt(self, provider, pathPrefix), {
+  return make26((provider, pathPrefix) => matchCauseEffect2(evaluateAt(self, provider, pathPrefix), {
     onFailure: (cause) => {
       const error = findErrorOption2(cause);
-      return isSome2(error) && cause.reasons.every(isFailReason2) ? evaluateAt(that(error.value), provider, pathPrefix) : failCause3(cause);
+      return isSome2(error) && cause.reasons.every(isFailReason2) ? evaluateAt(that(error.value), provider, pathPrefix) : failCause4(cause);
     },
     onSuccess: (resolution) => isFailure2(resolution) ? evaluateAt(that(resolution.failure), provider, pathPrefix) : succeed6(resolution)
   }));
 });
 var withDefault3 = /* @__PURE__ */ dual(2, (self, defaultValue) => {
-  return make23((provider, pathPrefix) => mapEager2(evaluateAt(self, provider, pathPrefix), (resolution) => isFailure2(resolution) ? succeed2(defaultValue) : resolution));
+  return make26((provider, pathPrefix) => mapEager2(evaluateAt(self, provider, pathPrefix), (resolution) => isFailure2(resolution) ? succeed2(defaultValue) : resolution));
 });
 var isSourceError = (u) => isTagged(u, "SourceError");
 var cursorToString = () => "<configuration>";
-var mapReasons = (f) => (self) => catchCause2(self, (cause) => failCause3(fromReasons(cause.reasons.map(f))));
+var mapReasons = (f) => (self) => catchCause2(self, (cause) => failCause4(fromReasons(cause.reasons.map(f))));
 var loadCursor = (provider, path) => provider.load(path).pipe(mapReasons((reason) => isFailReason2(reason) ? makeDieReason(reason.error).annotate(reasonAnnotations2(reason)) : reason), mapEager2((node) => ({
   provider,
   path,
@@ -12323,9 +12990,9 @@ var toConfigCursorAST = /* @__PURE__ */ memoize((root) => {
 function schema(codec, path) {
   const codecStringTree = toCodecStringTree2(codec);
   const encodedAst = toEncoded(codecStringTree.ast);
-  const decodeCursor = decodeUnknownEffect(make14(toConfigCursorAST(codecStringTree.ast)));
+  const decodeCursor = decodeUnknownEffect(make15(toConfigCursorAST(codecStringTree.ast)));
   const localPath = typeof path === "string" ? [path] : path ?? [];
-  return make23((provider, pathPrefix) => {
+  return make26((provider, pathPrefix) => {
     const fullPath = [...pathPrefix, ...localPath];
     return loadCursor(provider, fullPath).pipe(flatMapEager2((cursor) => decodeCursor(cursor).pipe(mapEager2(succeed2), catchEager2((issue) => {
       const error = new ConfigError(new SchemaError(fullPath.length > 0 ? new Pointer(fullPath, issue) : issue));
@@ -12340,9 +13007,9 @@ function Redacted2(name) {
   return schema(Redacted(String6), name);
 }
 // node_modules/effect/dist/internal/matcher.js
-var TypeId28 = "~effect/Match/Matcher";
+var TypeId31 = "~effect/Match/Matcher";
 var TypeMatcherProto = {
-  [TypeId28]: {
+  [TypeId31]: {
     _input: identity,
     _filters: identity,
     _remaining: identity,
@@ -12366,7 +13033,7 @@ function makeTypeMatcher(select, cases, forwardArgs) {
   return matcher;
 }
 var ValueMatcherProto = {
-  [TypeId28]: {
+  [TypeId31]: {
     _input: identity,
     _filters: identity,
     _result: identity,
@@ -12477,9 +13144,9 @@ var tags2 = tags;
 var orElse4 = orElse3;
 var exhaustive2 = exhaustive;
 // node_modules/effect/dist/Ref.js
-var TypeId29 = "~effect/Ref";
+var TypeId32 = "~effect/Ref";
 var RefProto = {
-  [TypeId29]: {
+  [TypeId32]: {
     _A: identity
   },
   ...PipeInspectableProto,
@@ -12492,10 +13159,10 @@ var RefProto = {
 };
 var makeUnsafe6 = (value) => {
   const self = Object.create(RefProto);
-  self.ref = make16(value);
+  self.ref = make17(value);
   return self;
 };
-var make24 = (value) => sync3(() => makeUnsafe6(value));
+var make27 = (value) => sync3(() => makeUnsafe6(value));
 var get4 = (self) => sync3(() => self.ref.current);
 var update = /* @__PURE__ */ dual(2, (self, f) => sync3(() => {
   self.ref.current = f(self.ref.current);
@@ -12561,17 +13228,17 @@ var getErrorReported = (u) => {
   return true;
 };
 // node_modules/effect/dist/Stdio.js
-var TypeId30 = "~effect/Stdio";
-var Stdio = /* @__PURE__ */ Service(TypeId30);
-var make25 = (options) => ({
-  [TypeId30]: TypeId30,
+var TypeId33 = "~effect/Stdio";
+var Stdio = /* @__PURE__ */ Service(TypeId33);
+var make28 = (options) => ({
+  [TypeId33]: TypeId33,
   stdinIsTerminal: succeed6(false),
   stdoutIsTerminal: succeed6(false),
   stderrIsTerminal: succeed6(false),
   ...options
 });
 // node_modules/effect/dist/Terminal.js
-var TypeId31 = "~effect/Terminal";
+var TypeId34 = "~effect/Terminal";
 var QuitErrorTypeId = "~effect/Terminal/QuitError";
 
 class QuitError extends (/* @__PURE__ */ Error4("QuitError")({
@@ -12580,9 +13247,9 @@ class QuitError extends (/* @__PURE__ */ Error4("QuitError")({
   [QuitErrorTypeId] = QuitErrorTypeId;
 }
 var Terminal = /* @__PURE__ */ Service("effect/Terminal");
-var make26 = (impl) => Terminal.of({
+var make29 = (impl) => Terminal.of({
   ...impl,
-  [TypeId31]: TypeId31
+  [TypeId34]: TypeId34
 });
 // src/action/ActionInputs.ts
 var inputEnvName = (name) => `INPUT_${name.replace(/ /g, "_").toUpperCase()}`;
@@ -12642,7 +13309,7 @@ var HandleProto = {
 var makeHandle = (params) => Object.setPrototypeOf({
   ...params
 }, HandleProto);
-var make27 = (spawn) => {
+var make30 = (spawn) => {
   const streamString = (command, options) => spawn(command).pipe(map6((handle) => decodeText2(options?.includeStderr === true ? handle.all : drainFork(handle.stdout, handle.stderr))), unwrap4);
   const streamLines = (command, options) => splitLines2(streamString(command, options));
   return ChildProcessSpawner.of({
@@ -12763,7 +13430,7 @@ var parseTemplate = (texts, values) => {
     if (word.length === 0)
       return;
     const value = word.map(unwrap5).join("");
-    words.push(word.length === 1 && isRedacted(word[0]) ? word[0] : word.some(isRedacted) ? make9(value) : value);
+    words.push(word.length === 1 && isRedacted(word[0]) ? word[0] : word.some(isRedacted) ? make10(value) : value);
     word = [];
     plain = true;
     braceDepth = 0;
@@ -12853,7 +13520,7 @@ var parseTemplate = (texts, values) => {
 };
 
 // node_modules/effect/dist/process/ChildProcess.js
-var TypeId32 = "~effect/process/ChildProcess";
+var TypeId35 = "~effect/process/ChildProcess";
 var Proto8 = {
   .../* @__PURE__ */ Prototype2({
     label: "Command",
@@ -12861,7 +13528,7 @@ var Proto8 = {
       return getUnsafe(fiber.context, ChildProcessSpawner).spawn(this);
     }
   }),
-  [TypeId32]: TypeId32
+  [TypeId35]: TypeId35
 };
 var makeStandardCommand = (command, args, options) => Object.assign(Object.create(Proto8), {
   _tag: "StandardCommand",
@@ -12869,7 +13536,7 @@ var makeStandardCommand = (command, args, options) => Object.assign(Object.creat
   args,
   options
 });
-var make28 = function make(...args) {
+var make31 = function make(...args) {
   if (isTemplateString(args[0])) {
     const [templates, ...expressions] = args;
     const [command, cmdArgs] = parseTemplate2(templates, expressions);
@@ -12965,6 +13632,9 @@ var handleErrnoException = (module, method) => (err, [path]) => {
       break;
     case "EBUSY":
       reason = "Busy";
+      break;
+    case "ENOTEMPTY":
+      reason = "DirectoryNotEmpty";
       break;
     case "ELOOP":
       reason = "BadResource";
@@ -13136,7 +13806,7 @@ var readableToPullUnsafe = (options) => {
   const readable = options.readable;
   const chunkSize = options.chunkSize ?? 4096;
   const closeOnDone = options.closeOnDone ?? true;
-  const exit = options.exit ?? make16(undefined);
+  const exit = options.exit ?? make17(undefined);
   const latch = options.latch ?? makeUnsafe5(false);
   function onReadable() {
     latch.openUnsafe();
@@ -13207,6 +13877,18 @@ var findNulCharacter = (command) => {
   }
   return;
 };
+var makePipeline = () => ({
+  failure: makeUnsafe2(),
+  feeders: []
+});
+var settlePipeline = (pipeline, exitStatus) => cached2(raceFirst2(_await(pipeline.failure), tap2(exitStatus, () => awaitAll(pipeline.feeders))).pipe(flatMap3((status) => isDoneUnsafe(pipeline.failure) ? _await(pipeline.failure) : succeed6(status))));
+var toExitCode = (status, command) => {
+  if (status._tag === "Exited") {
+    return succeed6(status.code);
+  }
+  const error = new globalThis.Error(`Process interrupted due to receipt of signal: '${status.signal}'`);
+  return fail7(toPlatformError("exitCode", error, command));
+};
 var processGroupGraceMillis = 1000;
 var processGroupPollIntervalMillis = 10;
 var handleInputErrors = (writable) => {
@@ -13252,7 +13934,7 @@ var spawnDirect = (command, args, options, halfOpen) => {
   }
   return childProcess;
 };
-var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
+var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn, supportsInheritedFds) {
   const fs = yield* FileSystem;
   const path = yield* Path;
   const resolveWorkingDirectory = fnUntraced2(function* (options) {
@@ -13286,13 +13968,7 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
     if (isUndefined(options.stdin)) {
       return defaultConfig;
     }
-    if (typeof options.stdin === "string") {
-      return {
-        ...defaultConfig,
-        stream: options.stdin
-      };
-    }
-    if (isStream(options.stdin)) {
+    if (typeof options.stdin !== "object" || isStream(options.stdin)) {
       return {
         ...defaultConfig,
         stream: options.stdin
@@ -13311,18 +13987,13 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
         stream: "pipe"
       };
     }
-    if (typeof option === "string") {
-      return {
-        stream: option
-      };
-    }
-    if (isSink(option)) {
+    if (typeof option !== "object" || isSink(option)) {
       return {
         stream: option
       };
     }
     return {
-      stream: option.stream
+      stream: option.stream ?? "pipe"
     };
   };
   const resolveAdditionalFds = (options) => {
@@ -13353,18 +14024,34 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
       stdio[i] = "ignore";
     }
     for (const {
+      config,
       fd
     } of additionalFds) {
-      stdio[fd] = "pipe";
+      stdio[fd] = typeof config === "number" ? config : "pipe";
     }
     return stdio;
   };
+  const findInvalidFd = (stdio) => {
+    const fd = stdio.findIndex((io) => typeof io === "number" && (!supportsInheritedFds || !(Number.isInteger(io) && io >= 0)));
+    if (fd === -1)
+      return;
+    if (!supportsInheritedFds) {
+      return "Numeric file descriptors are unsupported by NodeChildProcessSpawner.layerProxyProcess";
+    }
+    return `Invalid ${["stdin", "stdout", "stderr"][fd] ?? fdName(fd)} file descriptor: ${stdio[fd]}`;
+  };
   const runInputStream = (stream, sink, inputFailure) => forkScoped2(run2(tapError4(stream, (error) => fail6(inputFailure, error)), sink));
-  const setupAdditionalFds = fnUntraced2(function* (command, childProcess, additionalFds, inputFailure) {
+  const sourceFd = (from) => from === "all" ? "all" : from === "stderr" ? 2 : parseFdName(from ?? "stdout") ?? 1;
+  const isDiscarded = (forwarded, fd) => forwarded !== undefined && (forwarded === "all" ? fd > 2 : fd !== forwarded);
+  const feedUnforwardedSink = (readable, stream, sink, pipeline) => run2(stream, sink).pipe(catchCause2((cause) => failCause3(pipeline.failure, cause)), ensuring2(sync3(() => readable.unpipe().resume())), forkScoped2, map6((fiber) => {
+    pipeline.feeders.push(fiber);
+  }));
+  const setupAdditionalFds = fnUntraced2(function* (command, childProcess, additionalFds, pipeline, forwarded) {
+    const inputFailure = pipeline.failure;
     if (additionalFds.length === 0) {
       return {
         getInputFd: () => drain2,
-        getOutputFd: () => empty6
+        getOutputFd: () => empty8
       };
     }
     const inputSinks = new Map;
@@ -13387,7 +14074,13 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
       return void_3;
     });
     const setupOutput = (fd, nodeStream, sink) => {
-      let stream = empty6;
+      const discarded = isDiscarded(forwarded, fd);
+      if (discarded && !sink) {
+        if (nodeStream && "read" in nodeStream)
+          nodeStream.on("error", () => {}).resume();
+        return void_3;
+      }
+      let stream = empty8;
       if (nodeStream && "read" in nodeStream) {
         const passThrough = new PassThrough;
         let error = undefined;
@@ -13402,15 +14095,22 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
           onError
         }) : fail10(onError(error)));
       }
+      if (discarded) {
+        return nodeStream && "read" in nodeStream && sink ? feedUnforwardedSink(nodeStream, stream, sink, pipeline) : void_3;
+      }
       if (sink) {
         stream = transduce(stream, sink);
       }
       outputStreams.set(fd, stream);
+      return void_3;
     };
     for (const {
       config,
       fd
     } of additionalFds) {
+      if (typeof config === "number") {
+        continue;
+      }
       const nodeStream = childProcess.stdio[fd];
       switch (config.type) {
         case "input": {
@@ -13418,11 +14118,11 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
           break;
         }
         case "output": {
-          setupOutput(fd, nodeStream, config.sink);
+          yield* setupOutput(fd, nodeStream, config.sink);
           break;
         }
         case "duplex": {
-          setupOutput(fd, nodeStream, config.sink);
+          yield* setupOutput(fd, nodeStream, config.sink);
           yield* setupInput(fd, nodeStream, config.stream);
           break;
         }
@@ -13430,7 +14130,7 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
     }
     return {
       getInputFd: (fd) => inputSinks.get(fd) ?? drain2,
-      getOutputFd: (fd) => outputStreams.get(fd) ?? empty6
+      getOutputFd: (fd) => outputStreams.get(fd) ?? empty8
     };
   });
   const setupChildStdin = (command, childProcess, config, inputFailure) => suspend2(() => {
@@ -13458,7 +14158,7 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
         evaluate: () => passThrough,
         onError: (error) => toPlatformError("fromReadable(stdout)", toError(error), command)
       });
-    })() : empty6;
+    })() : empty8;
     let stderr = childProcess.stderr ? (() => {
       const passThrough = new PassThrough;
       childProcess.stderr.on("error", (error) => passThrough.destroy(error));
@@ -13467,7 +14167,7 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
         evaluate: () => passThrough,
         onError: (error) => toPlatformError("fromReadable(stderr)", toError(error), command)
       });
-    })() : empty6;
+    })() : empty8;
     if (isSink(stdoutConfig.stream)) {
       stdout = transduce(stdout, stdoutConfig.stream);
     }
@@ -13483,15 +14183,23 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
   };
   const spawn = (spawnProcess, command, spawnOptions, halfOpen) => callback2((resume) => {
     const deferred = makeUnsafe2();
-    const handle = spawnProcess(command.command, command.args.map(unwrap6), spawnOptions, halfOpen);
-    handle.on("error", (error) => {
+    const onError = (error) => {
+      const err = toError(error);
       if (command.args.some(isRedacted)) {
-        Object.assign(error, {
+        Object.assign(err, {
           spawnargs: [command.command, ...command.args.map((arg) => isRedacted(arg) ? "<redacted>" : arg)]
         });
       }
-      resume(fail7(toPlatformError("spawn", error, command)));
-    });
+      resume(fail7(toPlatformError("spawn", err, command)));
+    };
+    let handle;
+    try {
+      handle = spawnProcess(command.command, command.args.map(unwrap6), spawnOptions, halfOpen);
+    } catch (error) {
+      onError(error);
+      return;
+    }
+    handle.on("error", onError);
     handle.on("exit", (...args) => {
       doneUnsafe(deferred, succeed4(args));
     });
@@ -13529,13 +14237,13 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
       globalThis.process.kill(-childProcess.pid, signal);
     } catch {}
   };
-  const killProcess = (command, childProcess, signal) => suspend2(() => {
-    const killed = childProcess.kill(signal);
-    if (!killed) {
-      const error = new globalThis.Error("Failed to kill child process");
-      return fail7(toPlatformError("kill", error, command));
-    }
-    return void_3;
+  const killProcess = (command, childProcess, signal) => try_3({
+    try: () => {
+      if (!childProcess.kill(signal)) {
+        throw new globalThis.Error("Failed to kill child process");
+      }
+    },
+    catch: (error) => toPlatformError("kill", toError(error), command)
   });
   const awaitProcessExit = (command, childProcess, timeoutMillis) => callback2((resume) => {
     const deadline = Date.now() + timeoutMillis;
@@ -13574,25 +14282,8 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
     }
     yield* _await(exitSignal);
   });
-  const getSourceStream = (handle, from) => {
-    const fromOption = from ?? "stdout";
-    switch (fromOption) {
-      case "stdout":
-        return handle.stdout;
-      case "stderr":
-        return handle.stderr;
-      case "all":
-        return handle.all;
-      default: {
-        const fd = parseFdName(fromOption);
-        if (isNotUndefined(fd)) {
-          return handle.getOutputFd(fd);
-        }
-        return handle.stdout;
-      }
-    }
-  };
-  const spawnCommand = fnUntraced2(function* (cmd) {
+  const getSourceStream = (handle, fd) => fd === "all" ? handle.all : fd === 1 ? handle.stdout : fd === 2 ? handle.stderr : handle.getOutputFd(fd);
+  const spawnCommand = fnUntraced2(function* (cmd, forwarded, parent) {
     switch (cmd._tag) {
       case "StandardCommand": {
         if (cmd.options.shell !== undefined && cmd.options.shell !== false && cmd.args.length > 0) {
@@ -13602,26 +14293,31 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
             description: "The shell option cannot be combined with arguments; pass the whole script as the command"
           }));
         }
-        const nulCharacter = findNulCharacter(cmd);
-        if (nulCharacter !== undefined) {
-          return yield* fail7(badArgument({
-            module: "ChildProcess",
-            method: "spawn",
-            description: nulCharacter
-          }));
-        }
         const stdinConfig = resolveStdinOption(cmd.options);
         const stdoutConfig = resolveOutputOption(cmd.options, "stdout");
         const stderrConfig = resolveOutputOption(cmd.options, "stderr");
         const resolvedAdditionalFds = resolveAdditionalFds(cmd.options);
+        const stdio = buildStdioArray(stdinConfig, stdoutConfig, stderrConfig, resolvedAdditionalFds);
+        for (const [fd, config] of [[1, stdoutConfig], [2, stderrConfig]]) {
+          if (isDiscarded(forwarded, fd) && !isSink(config.stream) && (stdio[fd] === "pipe" || stdio[fd] === "overlapped")) {
+            stdio[fd] = "ignore";
+          }
+        }
+        const invalidArgument = findNulCharacter(cmd) ?? findInvalidFd(stdio);
+        if (invalidArgument !== undefined) {
+          return yield* fail7(badArgument({
+            module: "ChildProcess",
+            method: "spawn",
+            description: invalidArgument
+          }));
+        }
         let isReferenced = true;
         const cwd = yield* resolveWorkingDirectory(cmd.options);
         const env = resolveEnvironment(cmd.options);
-        const stdio = buildStdioArray(stdinConfig, stdoutConfig, stderrConfig, resolvedAdditionalFds);
         const halfOpen = resolvedAdditionalFds.flatMap(({
           config,
           fd
-        }) => config.type === "duplex" ? [fd] : []);
+        }) => typeof config === "object" && config.type === "duplex" ? [fd] : []);
         const releaseProcess = fnUntraced2(function* (childProcess, exitSignal) {
           if (childProcess.lost === true || !isReferenced) {
             return;
@@ -13665,32 +14361,45 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
           }
           return reref;
         });
-        const inputFailure = makeUnsafe2();
+        const pipeline = parent ?? makePipeline();
+        const inputFailure = pipeline.failure;
         const stdin = yield* provide(inputScope)(setupChildStdin(cmd, childProcess, stdinConfig, inputFailure));
         const {
           all,
           stderr,
           stdout
-        } = setupChildOutputStreams(cmd, childProcess, stdoutConfig, stderrConfig);
+        } = setupChildOutputStreams(cmd, childProcess, isDiscarded(forwarded, 1) ? {} : stdoutConfig, isDiscarded(forwarded, 2) ? {} : stderrConfig);
+        for (const [fd, readable, stream, config] of [[1, childProcess.stdout, stdout, stdoutConfig], [2, childProcess.stderr, stderr, stderrConfig]]) {
+          if (readable && isDiscarded(forwarded, fd) && isSink(config.stream)) {
+            yield* provide(inputScope)(feedUnforwardedSink(readable, stream, config.stream, pipeline));
+          }
+        }
         const {
           getInputFd,
           getOutputFd
-        } = yield* provide(inputScope)(setupAdditionalFds(cmd, childProcess, resolvedAdditionalFds, inputFailure));
+        } = yield* provide(inputScope)(setupAdditionalFds(cmd, childProcess, resolvedAdditionalFds, pipeline, forwarded));
         const isRunning = suspend2(() => isDoneUnsafe(exitSignal) ? as2(_await(exitSignal), false) : succeed6(true));
-        const exitCode = flatMap3(raceFirst2(_await(exitSignal), _await(inputFailure)), ([code, signal]) => {
+        const exitStatus = flatMap3(raceFirst2(_await(exitSignal), _await(inputFailure)), ([code, signal]) => {
           if (isDoneUnsafe(inputFailure)) {
             return _await(inputFailure);
           }
           if (isNotNull(code)) {
-            return succeed6(ExitCode(code));
+            return succeed6({
+              _tag: "Exited",
+              code: ExitCode(code)
+            });
           }
-          const error = new globalThis.Error(`Process interrupted due to receipt of signal: '${signal}'`);
-          return fail7(toPlatformError("exitCode", error, cmd));
+          return succeed6({
+            _tag: "Signaled",
+            signal
+          });
         });
+        const exitCode = flatMap3(exitStatus, (status) => toExitCode(status, cmd));
         const kill = (options) => terminateProcessGroup(cmd, childProcess, exitSignal, options);
         return makeHandle({
           pid,
           exitCode,
+          exitStatus,
           isRunning,
           kill,
           stdin,
@@ -13708,53 +14417,47 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
           pipeOptions
         } = flattenCommand(cmd);
         const [root, ...pipeline] = commands;
-        const handles = [yield* spawnCommand(root)];
+        const forwarded = pipeOptions.map((options) => sourceFd(options.from));
+        const state = makePipeline();
+        const handles = [yield* spawnCommand(root, forwarded[0], state)];
         for (let i = 0;i < pipeline.length; i++) {
           const command = pipeline[i];
           const options = pipeOptions[i] ?? {};
           const stdinConfig = resolveStdinOption(command.options);
-          const sourceStream = unwrap4(succeed6(getSourceStream(handles[handles.length - 1], options.from)));
-          const toOption = options.to ?? "stdin";
-          if (toOption === "stdin") {
-            handles.push(yield* spawnCommand(make28(command.command, command.args, {
+          const sourceStream = getSourceStream(handles[handles.length - 1], forwarded[i]);
+          const fd = parseFdName(options.to ?? "stdin");
+          let stageOptions;
+          if (isNotUndefined(fd)) {
+            const fdName2 = fdName(fd);
+            const existingFds = command.options.additionalFds ?? {};
+            const existingFd = existingFds[fdName2];
+            const fdConfig = typeof existingFd === "object" && existingFd.type === "duplex" ? {
+              ...existingFd,
+              stream: sourceStream
+            } : {
+              type: "input",
+              stream: sourceStream
+            };
+            stageOptions = {
+              ...command.options,
+              additionalFds: {
+                ...existingFds,
+                [fdName2]: fdConfig
+              }
+            };
+          } else {
+            stageOptions = {
               ...command.options,
               stdin: {
                 ...stdinConfig,
                 stream: sourceStream
               }
-            })));
-          } else {
-            const fd = parseFdName(toOption);
-            if (isNotUndefined(fd)) {
-              const fdName2 = fdName(fd);
-              const existingFds = command.options.additionalFds ?? {};
-              const existingFd = existingFds[fdName2];
-              const fdConfig = existingFd?.type === "duplex" ? {
-                ...existingFd,
-                stream: sourceStream
-              } : {
-                type: "input",
-                stream: sourceStream
-              };
-              handles.push(yield* spawnCommand(make28(command.command, command.args, {
-                ...command.options,
-                additionalFds: {
-                  ...existingFds,
-                  [fdName2]: fdConfig
-                }
-              })));
-            } else {
-              handles.push(yield* spawnCommand(make28(command.command, command.args, {
-                ...command.options,
-                stdin: {
-                  ...stdinConfig,
-                  stream: sourceStream
-                }
-              })));
-            }
+            };
           }
+          handles.push(yield* spawnCommand(make31(command.command, command.args, stageOptions), forwarded[i + 1], state));
         }
         const handle = handles[handles.length - 1];
+        const exitStatus = yield* settlePipeline(state, handle.exitStatus);
         const kill = (options) => forEach2([...handles].reverse(), (handle) => ignore2(handle.kill(options)), {
           discard: true
         });
@@ -13769,7 +14472,8 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
         });
         return makeHandle({
           pid: handle.pid,
-          exitCode: handle.exitCode,
+          exitCode: flatMap3(exitStatus, (status) => toExitCode(status, commands[commands.length - 1])),
+          exitStatus,
           isRunning: handle.isRunning,
           kill,
           stdin: handles[0].stdin,
@@ -13783,9 +14487,9 @@ var makeWith = /* @__PURE__ */ fnUntraced2(function* (prepareSpawn) {
       }
     }
   });
-  return make27(spawnCommand);
+  return make30((command) => spawnCommand(command));
 });
-var layer = /* @__PURE__ */ effect(ChildProcessSpawner, /* @__PURE__ */ makeWith(/* @__PURE__ */ succeed6(spawnDirect)));
+var layer = /* @__PURE__ */ effect(ChildProcessSpawner, /* @__PURE__ */ makeWith(/* @__PURE__ */ succeed6(spawnDirect), true));
 var flattenCommand = (command) => {
   const commands = [];
   const pipeOptions = [];
@@ -13857,6 +14561,7 @@ var copy2 = /* @__PURE__ */ (() => {
   return (fromPath, toPath, options) => nodeCp(fromPath, toPath, {
     force: options?.overwrite ?? false,
     preserveTimestamps: options?.preserveTimestamps ?? false,
+    verbatimSymlinks: true,
     recursive: true
   });
 })();
@@ -13892,14 +14597,25 @@ var makeTempDirectoryFactory = (method) => {
   });
 };
 var makeTempDirectory = /* @__PURE__ */ makeTempDirectoryFactory("makeTempDirectory");
+var isEisdir = (error) => error.reason.cause?.code === "ERR_FS_EISDIR";
 var removeFactory = (method) => {
   const nodeRm = effectify(NFS.rm, handleErrnoException("FileSystem", method), handleBadArgument(method));
-  return (path, options) => nodeRm(path, {
-    recursive: options?.recursive ?? false,
-    force: options?.force ?? false
-  });
+  const nodeRmdir = effectify(NFS.rmdir, handleErrnoException("FileSystem", method), handleBadArgument(method));
+  return (path, options) => {
+    const force = options?.force ?? false;
+    const effect = nodeRm(path, {
+      recursive: options?.recursive ?? false,
+      force
+    });
+    if (options?.recursive)
+      return effect;
+    return catchIf2(effect, isEisdir, () => {
+      const rmdir = nodeRmdir(path);
+      return force ? catchIf2(rmdir, (error) => error.reason._tag === "NotFound", () => void_3) : rmdir;
+    });
+  };
 };
-var remove3 = /* @__PURE__ */ removeFactory("remove");
+var remove2 = /* @__PURE__ */ removeFactory("remove");
 var makeTempDirectoryScoped = /* @__PURE__ */ (() => {
   const makeDirectory = /* @__PURE__ */ makeTempDirectoryFactory("makeTempDirectoryScoped");
   const removeDirectory = /* @__PURE__ */ removeFactory("makeTempDirectoryScoped");
@@ -14271,7 +14987,7 @@ var writeFile2 = (path, data, options) => callback2((resume, signal) => {
     resume(fail7(handleBadArgument("writeFile")(err)));
   }
 });
-var makeFileSystem = /* @__PURE__ */ map6(/* @__PURE__ */ serviceOption2(WatchBackend), (backend) => make20({
+var makeFileSystem = /* @__PURE__ */ map6(/* @__PURE__ */ serviceOption2(WatchBackend), (backend) => make23({
   access: access2,
   chmod: chmod2,
   chown: chown2,
@@ -14290,7 +15006,7 @@ var makeFileSystem = /* @__PURE__ */ map6(/* @__PURE__ */ serviceOption2(WatchBa
   readFile: readFile2,
   readLink,
   realPath,
-  remove: remove3,
+  remove: remove2,
   rename: rename2,
   stat: stat2,
   symlink: symlink2,
@@ -14331,15 +15047,15 @@ var fileUrlOps = (windows) => ({
     })
   })
 });
-var layerPosix = /* @__PURE__ */ succeed5(Path)(/* @__PURE__ */ make21({
+var layerPosix = /* @__PURE__ */ succeed5(Path)(/* @__PURE__ */ make24({
   ...NodePath.posix,
   .../* @__PURE__ */ fileUrlOps(false)
 }));
-var layerWin32 = /* @__PURE__ */ succeed5(Path)(/* @__PURE__ */ make21({
+var layerWin32 = /* @__PURE__ */ succeed5(Path)(/* @__PURE__ */ make24({
   ...NodePath.win32,
   .../* @__PURE__ */ fileUrlOps(true)
 }));
-var layer4 = /* @__PURE__ */ succeed5(Path)(/* @__PURE__ */ make21({
+var layer4 = /* @__PURE__ */ succeed5(Path)(/* @__PURE__ */ make24({
   ...NodePath,
   .../* @__PURE__ */ fileUrlOps(undefined)
 }));
@@ -14355,7 +15071,7 @@ var pauseStdin = /* @__PURE__ */ sync3(() => {
     }
   });
 });
-var layer6 = /* @__PURE__ */ succeed5(Stdio, /* @__PURE__ */ make25({
+var layer6 = /* @__PURE__ */ succeed5(Stdio, /* @__PURE__ */ make28({
   args: /* @__PURE__ */ sync3(() => process.argv.slice(2)),
   stdinIsTerminal: /* @__PURE__ */ sync3(() => process.stdin.isTTY === true),
   stdoutIsTerminal: /* @__PURE__ */ sync3(() => process.stdout.isTTY === true),
@@ -14397,7 +15113,7 @@ var layer7 = layer6;
 
 // node_modules/@effect/platform-node-shared/dist/NodeTerminal.js
 import * as readline from "node:readline";
-var make29 = /* @__PURE__ */ fnUntraced2(function* (shouldQuit = defaultShouldQuit) {
+var make32 = /* @__PURE__ */ fnUntraced2(function* (shouldQuit = defaultShouldQuit) {
   const lines = yield* make7();
   let inputEnded = false;
   let readlineActive = false;
@@ -14420,7 +15136,7 @@ var make29 = /* @__PURE__ */ fnUntraced2(function* (shouldQuit = defaultShouldQu
     return stdin;
   };
   yield* addFinalizer3(() => sync3(() => stdin?.off("end", onStdinEnd)));
-  const rlRef = yield* make19({
+  const rlRef = yield* make22({
     acquire: acquireRelease2(sync3(() => {
       const stdin = getStdin();
       const rl = readline.createInterface({
@@ -14461,7 +15177,7 @@ var make29 = /* @__PURE__ */ fnUntraced2(function* (shouldQuit = defaultShouldQu
     if (stdin.isTTY)
       stdin.setRawMode(enabled);
   });
-  const rawModeRef = yield* make19({
+  const rawModeRef = yield* make22({
     acquire: acquireRelease2(setRawMode(true), () => setRawMode(false)),
     idleTimeToLive: "10 millis"
   });
@@ -14532,7 +15248,7 @@ var make29 = /* @__PURE__ */ fnUntraced2(function* (shouldQuit = defaultShouldQu
       cause: err
     }))));
   }));
-  return make26({
+  return make29({
     columns,
     rows,
     size,
@@ -14541,7 +15257,7 @@ var make29 = /* @__PURE__ */ fnUntraced2(function* (shouldQuit = defaultShouldQu
     display
   });
 });
-var layer8 = /* @__PURE__ */ effect(Terminal, /* @__PURE__ */ make29(defaultShouldQuit));
+var layer8 = /* @__PURE__ */ effect(Terminal, /* @__PURE__ */ make32(defaultShouldQuit));
 function defaultShouldQuit(input) {
   const key = input.key;
   return key.name === "escape" || key.ctrl && (key.name === "c" || key.name === "d");
@@ -14597,7 +15313,7 @@ var layer11 = sync2(Service2, () => {
 class TestService extends Service()("@timmo001/workflows/Annotations/Test") {
 }
 var testLayer = effectContext(gen2(function* () {
-  const recorded = yield* make24([]);
+  const recorded = yield* make27([]);
   const write = (line) => update(recorded, (lines) => [...lines, line]);
   const service = TestService.of({
     error: fn2("Annotations.Test.error")(function* (message, properties) {
@@ -14642,7 +15358,7 @@ class Service3 extends Service()("@timmo001/workflows/CommandExecutor") {
 }
 var layer12 = effect(Service3, gen2(function* () {
   const spawner = yield* ChildProcessSpawner;
-  const make = (command, args, options) => make28(command, args, {
+  const make = (command, args, options) => make31(command, args, {
     cwd: options?.cwd,
     env: options?.env,
     extendEnv: true
@@ -14681,7 +15397,7 @@ var layer12 = effect(Service3, gen2(function* () {
   const stream = fn2("CommandExecutor.stream")(function* (command, args, options) {
     const label = options?.label ?? `${command} ${args.join(" ")}`.trim();
     return yield* scoped2(gen2(function* () {
-      const handle = yield* spawner.spawn(make28(command, args, {
+      const handle = yield* spawner.spawn(make31(command, args, {
         cwd: options?.cwd,
         env: options?.env,
         extendEnv: true,
@@ -14734,11 +15450,11 @@ var runAction = (program, layer) => {
   runMain2(completed, { disableErrorReporting: true });
 };
 // node_modules/effect/dist/http/HttpBody.js
-var TypeId33 = "~effect/http/HttpBody";
+var TypeId36 = "~effect/http/HttpBody";
 class Proto9 {
-  [TypeId33];
+  [TypeId36];
   constructor() {
-    this[TypeId33] = TypeId33;
+    this[TypeId36] = TypeId36;
   }
   [NodeInspectSymbol]() {
     return this.toJSON();
@@ -14759,7 +15475,7 @@ class Empty2 extends Proto9 {
     };
   }
 }
-var empty7 = /* @__PURE__ */ new Empty2;
+var empty9 = /* @__PURE__ */ new Empty2;
 class Uint8Array3 extends Proto9 {
   _tag = "Uint8Array";
   contentType;
@@ -14811,6 +15527,8 @@ var CurrentClientPath = /* @__PURE__ */ Reference("effect/http/internal/clientPa
 });
 var currentClientPath = () => get(globalThis[currentFiberTypeId]?.context ?? empty(), CurrentClientPath);
 var redactClientPath = (url, path) => {
+  if (path.redacted === undefined)
+    return url;
   const head = stripSearchAndHash(url);
   const origin = /^[a-z][a-z\d+.-]*:\/\/[^/]*/i.exec(head)?.[0] ?? "";
   const pathname = head.slice(origin.length);
@@ -14819,10 +15537,11 @@ var redactClientPath = (url, path) => {
   const tail = url.slice(head.length);
   return origin + (pathname === path.sent ? path.redacted : "/REDACTED") + tail;
 };
+var urlTemplate = (url, path) => path?.template !== undefined && stripSearchAndHash(url).endsWith(path.path) ? path.template : undefined;
 
 // node_modules/effect/dist/http/HttpClientError.js
-var TypeId34 = "~effect/http/HttpClientError";
-var isHttpClientError = (u) => hasProperty2(u, TypeId34);
+var TypeId37 = "~effect/http/HttpClientError";
+var isHttpClientError = (u) => hasProperty2(u, TypeId37);
 
 class HttpClientError extends (/* @__PURE__ */ TaggedError2("HttpClientError")) {
   constructor(props) {
@@ -14835,7 +15554,7 @@ class HttpClientError extends (/* @__PURE__ */ TaggedError2("HttpClientError")) 
       super(props);
     }
   }
-  [TypeId34] = TypeId34;
+  [TypeId37] = TypeId37;
   get request() {
     return this.reason.request;
   }
@@ -14870,8 +15589,9 @@ var addRedactedNames = (reason, names, paths) => {
 var addResponseRedactedNames = (response, names, path) => {
   const existing = responseRedactedNames.get(response);
   responseRedactedNames.set(response, existing === undefined ? names : [...existing, ...names]);
-  if (path !== undefined)
+  if (path?.redacted !== undefined) {
     responseRedactedPaths.set(response, [...responseRedactedPaths.get(response) ?? [], path]);
+  }
 };
 var addFailureRedactedNames = (cause, names, path) => {
   for (const reason of cause.reasons) {
@@ -14997,20 +15717,20 @@ var allShort = [["GET", "get"], ["POST", "post"], ["PUT", "put"], ["DELETE", "de
 // node_modules/effect/dist/http/internal/httpBody.js
 var updateHeaders = (headers, body) => {
   if (body._tag === "Empty" || body._tag === "FormData") {
-    return remove2(remove2(headers, "content-type"), "content-length");
+    return remove(remove(headers, "content-type"), "content-length");
   }
-  headers = body.contentType === undefined ? remove2(headers, "content-type") : set2(headers, "content-type", body.contentType);
+  headers = body.contentType === undefined ? remove(headers, "content-type") : set(headers, "content-type", body.contentType);
   return updateContentLength(headers, body);
 };
 var updateContentLength = (headers, body) => {
   const contentLength = body._tag === "Empty" || body._tag === "FormData" ? undefined : body.contentLength;
-  return contentLength === undefined ? remove2(headers, "content-length") : set2(headers, "content-length", contentLength.toString());
+  return contentLength === undefined ? remove(headers, "content-length") : set(headers, "content-length", contentLength.toString());
 };
 
 // node_modules/effect/dist/http/Url.js
 class UrlError extends (/* @__PURE__ */ TaggedError2("UrlError")) {
 }
-var make30 = (url, params, hash) => try_({
+var make33 = (url, params, hash) => try_({
   try: () => {
     const urlInstance = new URL(url, baseUrl());
     for (let i = 0;i < params.params.length; i++) {
@@ -15041,10 +15761,10 @@ var baseUrl = () => {
 };
 
 // node_modules/effect/dist/http/HttpClientRequest.js
-var TypeId35 = "~effect/http/HttpClientRequest";
-var isHttpClientRequest = (u) => hasProperty2(u, TypeId35);
+var TypeId38 = "~effect/http/HttpClientRequest";
+var isHttpClientRequest = (u) => hasProperty2(u, TypeId38);
 var Proto10 = {
-  [TypeId35]: TypeId35,
+  [TypeId38]: TypeId38,
   ...BaseProto,
   toJSON() {
     return {
@@ -15071,14 +15791,14 @@ function makeWith2(method, url, urlParams, hash, headers, body) {
   self.body = body;
   return self;
 }
-var empty8 = /* @__PURE__ */ makeWith2("GET", "", empty4, /* @__PURE__ */ none2(), empty3, empty7);
-var make31 = (method) => (url, options) => modify(empty8, {
+var empty10 = /* @__PURE__ */ makeWith2("GET", "", empty5, /* @__PURE__ */ none2(), empty4, empty9);
+var make34 = (method) => (url, options) => modify(empty10, {
   method,
   url,
   ...options ?? undefined
 });
-var get5 = /* @__PURE__ */ make31("GET");
-var post = /* @__PURE__ */ make31("POST");
+var get5 = /* @__PURE__ */ make34("GET");
+var post = /* @__PURE__ */ make34("POST");
 var modify = /* @__PURE__ */ dual(2, (self, options) => {
   let result = self;
   if (options.method) {
@@ -15108,7 +15828,7 @@ var modify = /* @__PURE__ */ dual(2, (self, options) => {
   return result;
 });
 var setMethod = /* @__PURE__ */ dual(2, (self, method) => makeWith2(method, self.url, self.urlParams, self.hash, self.headers, self.body));
-var setHeader = /* @__PURE__ */ dual(3, (self, key, value) => makeWith2(self.method, self.url, self.urlParams, self.hash, set2(self.headers, key, value), self.body));
+var setHeader = /* @__PURE__ */ dual(3, (self, key, value) => makeWith2(self.method, self.url, self.urlParams, self.hash, set(self.headers, key, value), self.body));
 var setHeaders = /* @__PURE__ */ dual(2, (self, input) => makeWith2(self.method, self.url, self.urlParams, self.hash, setAll(self.headers, input), self.body));
 var bearerToken = /* @__PURE__ */ dual(2, (self, token) => setHeader(self, "Authorization", `Bearer ${stringOrRedacted(token)}`));
 var accept = /* @__PURE__ */ dual(2, (self, mediaType) => setHeader(self, "Accept", mediaType));
@@ -15132,7 +15852,7 @@ var setBody = /* @__PURE__ */ dual(2, (self, body) => {
 var bodyUint8Array = /* @__PURE__ */ dual((args) => isHttpClientRequest(args[0]), (self, body, contentType) => setBody(self, uint8Array(body, contentType)));
 var bodyJsonUnsafe = /* @__PURE__ */ dual(2, (self, body) => setBody(self, jsonUnsafe(body)));
 function toUrl(self) {
-  const r = make30(self.url, self.urlParams, getOrUndefined(self.hash));
+  const r = make33(self.url, self.urlParams, getOrUndefined(self.hash));
   if (isSuccess2(r)) {
     return some2(r.success);
   }
@@ -15140,7 +15860,7 @@ function toUrl(self) {
 }
 
 // node_modules/effect/dist/http/HttpIncomingMessage.js
-var TypeId36 = "~effect/http/HttpIncomingMessage";
+var TypeId39 = "~effect/http/HttpIncomingMessage";
 var inspect = (self, that) => {
   return {
     ...that,
@@ -15154,19 +15874,19 @@ var WebSourceSymbol = "~effect/http/HttpClientResponse/WebSource";
 var getWebSource = (self) => self[WebSourceSymbol]?.();
 
 // node_modules/effect/dist/http/HttpClientResponse.js
-var TypeId37 = "~effect/http/HttpClientResponse";
+var TypeId40 = "~effect/http/HttpClientResponse";
 var fromWeb = (request, source) => new WebHttpClientResponse(request, source);
 class WebHttpClientResponse extends Class2 {
-  [TypeId36];
-  [TypeId37];
+  [TypeId39];
+  [TypeId40];
   request;
   source;
   constructor(request, source) {
     super();
     this.request = request;
     this.source = source;
-    this[TypeId36] = TypeId36;
-    this[TypeId37] = TypeId37;
+    this[TypeId39] = TypeId39;
+    this[TypeId40] = TypeId40;
   }
   toJSON() {
     return inspect(this, {
@@ -15187,8 +15907,9 @@ class WebHttpClientResponse extends Class2 {
     url.value.hash = "";
     return url.value.href;
   }
+  cachedHeaders;
   get headers() {
-    return fromInput(this.source.headers);
+    return this.cachedHeaders ??= fromInput(this.source.headers);
   }
   cachedCookies;
   get cookies() {
@@ -15339,7 +16060,7 @@ var addHeaderAttributes = (span, phase, headers, filter, redactedNames) => {
 };
 
 // node_modules/effect/dist/http/HttpClient.js
-var TypeId38 = "~effect/http/HttpClient";
+var TypeId41 = "~effect/http/HttpClient";
 var HttpClient = /* @__PURE__ */ Service("effect/HttpClient");
 var transformResponse = /* @__PURE__ */ dual(2, (self, f) => makeWith3((request) => f(self.postprocess(request)), self.preprocess));
 var makeWith3 = (postprocess, preprocess) => {
@@ -15352,7 +16073,7 @@ var makeWith3 = (postprocess, preprocess) => {
   return self;
 };
 var Proto11 = {
-  [TypeId38]: TypeId38,
+  [TypeId41]: TypeId41,
   pipe() {
     return pipeArguments(this, arguments);
   },
@@ -15363,15 +16084,15 @@ var Proto11 = {
     };
   },
   .../* @__PURE__ */ Object.fromEntries(/* @__PURE__ */ allShort.map(([fullMethod, method]) => [method, function(url, options) {
-    return this.execute(make31(fullMethod)(url, options));
+    return this.execute(make34(fullMethod)(url, options));
   }]))
 };
-var make32 = (f) => makeWith3((effect) => flatMap3(effect, (request) => withFiber2((fiber) => {
+var make35 = (f) => makeWith3((effect) => flatMap3(effect, (request) => withFiber2((fiber) => {
   const scope = fiber.getRef(RequestScope);
   const controller = new AbortController;
   const urlParamsRedactedNames = fiber.getRef(CurrentRedactedNames2);
   const redactedPath = fiber.getRef(CurrentClientPath);
-  const urlResult = make30(request.url, request.urlParams, getOrUndefined(request.hash));
+  const urlResult = make33(request.url, request.urlParams, getOrUndefined(request.hash));
   if (isFailure2(urlResult)) {
     const cause = fail4(new HttpClientError({
       reason: new InvalidUrlError({
@@ -15380,7 +16101,7 @@ var make32 = (f) => makeWith3((effect) => flatMap3(effect, (request) => withFibe
       })
     }));
     addFailureRedactedNames(cause, urlParamsRedactedNames, redactedPath);
-    return failCause3(cause);
+    return failCause4(cause);
   }
   const url = urlResult.success;
   const send = (request) => scope === undefined ? f(request, url, controller.signal, fiber) : flatMap3(addFinalizer2(scope, sync3(() => controller.abort())), () => f(request, url, controller.signal, fiber));
@@ -15395,17 +16116,23 @@ var make32 = (f) => makeWith3((effect) => flatMap3(effect, (request) => withFibe
         controller.abort();
       }
       addFailureRedactedNames(cause, urlParamsRedactedNames, redactedPath);
-      return failCause3(cause);
+      return failCause4(cause);
     }
   }));
   const tracerDisabled = !fiber.getRef(TracerEnabled2) || fiber.getRef(DisablePropagation) || fiber.getRef(TracerDisabledWhen)(request);
   if (tracerDisabled) {
     return exchange(request);
   }
-  return useSpan2(fiber.getRef(SpanNameGenerator)(request), {
+  const template = urlTemplate(request.url, redactedPath);
+  return useSpan2(fiber.getRef(SpanNameGenerator)(request, {
+    template
+  }), {
     kind: "client"
   }, (span) => {
     span.attribute("http.request.method", request.method);
+    if (template !== undefined) {
+      span.attribute("url.template", template);
+    }
     const redactedHeaderNames = fiber.getRef(CurrentRedactedNames);
     addUrlAttributes(span, url, redactedNames(request.urlParams, urlParamsRedactedNames), redactedPath);
     const headerFilter = fiber.getRef(TracerHeaderFilter);
@@ -15449,7 +16176,9 @@ var TracerPropagationEnabled = /* @__PURE__ */ Reference("effect/http/HttpClient
   defaultValue: constTrue
 });
 var SpanNameGenerator = /* @__PURE__ */ Reference("effect/http/HttpClient/SpanNameGenerator", {
-  defaultValue: () => (request) => request.method
+  defaultValue: () => (request, {
+    template
+  }) => template === undefined ? request.method : `${request.method} ${template}`
 });
 var layerMergedContext = (effect2) => effect(HttpClient)(contextWith2((context) => map6(effect2, (client) => transformResponse(client, updateContext2((input) => merge(context, input))))));
 var responseRegistry = /* @__PURE__ */ (() => {
@@ -15506,8 +16235,8 @@ class InterruptibleResponse {
     this.original = original;
     this.controller = controller;
   }
-  [TypeId37] = TypeId37;
-  [TypeId36] = TypeId36;
+  [TypeId40] = TypeId40;
+  [TypeId39] = TypeId39;
   applyInterrupt(effect) {
     return suspend2(() => {
       responseRegistry.unregister(this.original);
@@ -15605,7 +16334,7 @@ var detectStreamBodySupport = () => {
     return false;
   }
 };
-var fetch = /* @__PURE__ */ make32((request, url, signal, fiber) => {
+var fetch = /* @__PURE__ */ make35((request, url, signal, fiber) => {
   if (request.headers.upgrade !== undefined) {
     return fail7(new HttpClientError({
       reason: new TransportError({
@@ -15618,7 +16347,7 @@ var fetch = /* @__PURE__ */ make32((request, url, signal, fiber) => {
   const options = getOrUndefined2(fiber.context, RequestInit) ?? {};
   let headers = options.headers ? merge2(fromInput(options.headers), request.headers) : request.headers;
   if (headers["content-length"]) {
-    headers = remove2(headers, "content-length");
+    headers = remove(headers, "content-length");
   }
   let uploadController;
   const stopUpload = sync3(() => uploadController?.abort());
@@ -15869,7 +16598,7 @@ var layerHttpClient = (options) => effect(GitHub, gen2(function* () {
   const client = yield* HttpClient;
   const fileSystem = yield* FileSystem;
   const baseUrl = options.baseUrl ?? defaultBaseUrl;
-  const limits = yield* make24({});
+  const limits = yield* make27({});
   const baseHeaders = {
     accept: "application/vnd.github+json",
     "x-github-api-version": "2022-11-28",
@@ -15909,7 +16638,7 @@ var layerHttpClient = (options) => effect(GitHub, gen2(function* () {
         value
       ]))
     };
-    const base = make31(request.method)(url, {
+    const base = make34(request.method)(url, {
       headers
     }).pipe(bearerToken(value2(options.token)));
     const http = request.body === undefined ? base : bodyJsonUnsafe(base, request.body);
@@ -16064,7 +16793,7 @@ var layer14 = (defaults = {}) => effect(Gh, gen2(function* () {
   const spawner = yield* ChildProcessSpawner;
   const open = fn2("Gh.stream")(function* (args, options) {
     const executable = options.executable ?? "gh";
-    const handle = yield* spawner.spawn(make28(executable, args, {
+    const handle = yield* spawner.spawn(make31(executable, args, {
       cwd: options.cwd,
       env: {
         ...defaults.env,
@@ -16089,11 +16818,11 @@ var layer14 = (defaults = {}) => effect(Gh, gen2(function* () {
     let stdoutTruncated = false;
     let stderr = "";
     let stderrTruncated = false;
-    const output = merge4(handle.stdout.pipe(decodeText2(), map10((text) => {
+    const output = merge4(handle.stdout.pipe(decodeText2(), map9((text) => {
       stdoutTruncated ||= stdout.length + text.length > outputLimit;
       stdout = (stdout + text).slice(-outputLimit);
       return GhChunk.cases.Stdout.make({ text });
-    })), handle.stderr.pipe(decodeText2(), map10((text) => {
+    })), handle.stderr.pipe(decodeText2(), map9((text) => {
       stderrTruncated ||= stderr.length + text.length > outputLimit;
       stderr = (stderr + text).slice(-outputLimit);
       return GhChunk.cases.Stderr.make({ text });
@@ -16116,7 +16845,7 @@ var layer14 = (defaults = {}) => effect(Gh, gen2(function* () {
         });
       }
     });
-    const completed = limited.pipe(concat(fromEffect2(completion).pipe(drain3)));
+    const completed = limited.pipe(concat2(fromEffect2(completion).pipe(drain3)));
     if (options.stdin === undefined)
       return completed;
     const input = isString(options.stdin) ? new TextEncoder().encode(options.stdin) : options.stdin;
@@ -16152,7 +16881,7 @@ var layer14 = (defaults = {}) => effect(Gh, gen2(function* () {
     const options = { ...defaults, ...overrides };
     const executable = options.executable ?? "gh";
     const run = scoped2(gen2(function* () {
-      const handle = yield* spawner.spawn(make28(executable, args, {
+      const handle = yield* spawner.spawn(make31(executable, args, {
         cwd: options.cwd,
         env: { ...defaults.env, ...options.env },
         extendEnv: true,
@@ -16192,7 +16921,7 @@ var Token = {
       "token",
       ...input.hostname === undefined ? [] : ["--hostname", input.hostname]
     ], options);
-    return make9(output.stdout.trim());
+    return make10(output.stdout.trim());
   })
 };
 var scopes = fn2("Auth.scopes")(function* () {
@@ -16224,7 +16953,7 @@ var raw2 = fn2("Api.raw")(function* (request) {
   const github = yield* GitHub;
   return yield* github.send(yield* prepare(request));
 });
-var empty9 = fn2("Api.empty")(function* (request) {
+var empty11 = fn2("Api.empty")(function* (request) {
   yield* raw2(request);
 });
 var text2 = fn2("Api.text")(function* (request) {
@@ -16524,7 +17253,7 @@ var validate2 = fn2("BuildArchPackage.validate")(function* (inputs) {
 var dispatch = fn2("BuildArchPackage.dispatch")(function* (inputs) {
   const artifactName = yield* requireInput(inputs.artifactName, "artifact-name");
   const sourceRunId = yield* requireInput(inputs.sourceRunId, "source-run-id");
-  yield* run3("dispatch the arch-repo build", empty9({
+  yield* run3("dispatch the arch-repo build", empty11({
     endpoint: "repos/timmo001/arch-repo/dispatches",
     method: "POST",
     body: dispatchPayload(artifactName, inputs.packageName, inputs.sourceRepository, sourceRunId, inputs.sourceSha)

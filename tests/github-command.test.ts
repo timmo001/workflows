@@ -26,9 +26,19 @@ const fakeSpawner = Effect.fn("test.fakeSpawner")(function* (
   const spawn = Effect.fn("test.spawn")(function* (
     command: ChildProcess.Command,
   ) {
+    const {
+      exitCode = Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+      exitStatus = Effect.map(exitCode, (code) => ({
+        _tag: "Exited" as const,
+        code,
+      })),
+      ...overrides
+    } = output(commands.length);
+
     const handle = ChildProcessSpawner.makeHandle({
       pid: ChildProcessSpawner.ProcessId(1),
-      exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+      exitCode,
+      exitStatus,
       isRunning: Effect.succeed(false),
       kill: () => Effect.void,
       stdin: Sink.drain,
@@ -38,7 +48,7 @@ const fakeSpawner = Effect.fn("test.fakeSpawner")(function* (
       getInputFd: () => Sink.drain,
       getOutputFd: () => Stream.empty,
       unref: Effect.succeed(Effect.void),
-      ...output(commands.length),
+      ...overrides,
     });
 
     return yield* Effect.acquireRelease(
