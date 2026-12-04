@@ -11,6 +11,12 @@ on:
       - reopened
       - synchronize
   workflow_call:
+    inputs:
+      allow-failure:
+        description: "Don't fail the caller's run when the check fails, as it reaches outside servers"
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
 
 jobs:
@@ -18,6 +24,7 @@ jobs:
     name: 👕 Markdown Links
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    continue-on-error: ${{ inputs.allow-failure == true }}
     steps:
       - name: ⤵️ Check out code from GitHub
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

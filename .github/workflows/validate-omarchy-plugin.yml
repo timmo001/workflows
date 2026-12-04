@@ -34,6 +34,11 @@ on:
         required: false
         type: number
         default: 15
+      allow-failure:
+        description: "Don't fail the caller's run when validation fails, as it installs tools from Arch's mirrors"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,6 +48,7 @@ jobs:
     name: Validate plugin
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout-minutes }}
+    continue-on-error: ${{ inputs.allow-failure }}
     container: archlinux:latest@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7
     steps:
       - name: Install validation tools

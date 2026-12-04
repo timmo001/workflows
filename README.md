@@ -116,6 +116,12 @@ enabled linter runs even when an earlier one fails. The check context is
 Every job sets `timeout-minutes`, so a hung step fails within minutes instead
 of running to GitHub's six-hour default.
 
+Checks that reach outside servers, such as Arch's mirrors or the links in
+Markdown files, take `allow-failure` (default `false`): `lint-markdown-links.yml`,
+`lint-arch-pkgbuild.yml` and `validate-omarchy-plugin.yml`. Set it on builds
+and pull requests, so an outage there doesn't fail the run, and leave it off
+where a release or deploy depends on the check.
+
 `build-bun-cli.yml` installs tools with mise, then runs
 `mise run check ::: test ::: build` in one invocation, so independent tasks run
 in parallel and shared dependencies run once, followed by the optional

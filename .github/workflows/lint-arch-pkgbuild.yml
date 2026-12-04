@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: ""
+      allow-failure:
+        description: "Don't fail the caller's run when the lint fails, as it installs namcap from Arch's mirrors"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,6 +31,7 @@ jobs:
     name: Lint arch pkgbuild
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    continue-on-error: ${{ inputs.allow-failure }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
