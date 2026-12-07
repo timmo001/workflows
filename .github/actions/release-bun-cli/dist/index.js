@@ -148,6 +148,13 @@ var getAllObjectKeys = (obj) => {
   return keys;
 };
 var byReferenceInstances = /* @__PURE__ */ new WeakSet;
+var isDomReference = (u) => {
+  for (let p = Object.getPrototypeOf(u);p !== null; p = Object.getPrototypeOf(p)) {
+    if (Object.hasOwn(p, "DOCUMENT_NODE") && Object.hasOwn(p, "nodeType") || Object.getOwnPropertyDescriptor(p, Symbol.toStringTag)?.value === "AbstractRange" || Object.hasOwn(p, "compareBoundaryPoints") && Object.hasOwn(p, "startOffset"))
+      return true;
+  }
+  return false;
+};
 var objectKind = (u) => Array.isArray(u) ? 5 : ArrayBuffer.isView(u) ? u instanceof DataView ? 7 : 6 : Object.getPrototypeOf(u) === Object.prototype ? 0 : u instanceof Date ? 1 : u instanceof RegExp ? 2 : u instanceof Map ? 3 : u instanceof Set ? 4 : u instanceof ArrayBuffer ? 8 : typeof SharedArrayBuffer !== "undefined" && u instanceof SharedArrayBuffer ? 9 : 0;
 var toBytes = (u, kind) => {
   try {
@@ -226,7 +233,7 @@ var hash = (self) => {
           } else if (kind === 4) {
             h = hashUnordered(setSeed, self, hashSetElement);
           } else {
-            h = structure(self);
+            h = isDomReference(self) ? random(self) : structure(self);
           }
         } finally {
           visitedObjects.delete(self);
@@ -415,7 +422,7 @@ function compareStructure(self, that) {
   } else if (kind === 4) {
     return self.size === that.size && compareHashed(self, that, hash, compareBoth);
   }
-  return compareRecords(self, that);
+  return !isDomReference(self) && !isDomReference(that) && compareRecords(self, that);
 }
 function compareArrays(self, that) {
   if (self.length !== that.length) {
@@ -1930,9 +1937,9 @@ function isCanonicalArrayIndex(key) {
 }
 var sort = /* @__PURE__ */ dual(2, (self, O) => {
   const out = Array2.from(self);
-  out.sort(O);
-  return out;
+  return out.includes(undefined) ? sortWith(out, identity, O) : out.sort(O);
 });
+var sortWith = /* @__PURE__ */ dual(3, (self, f, order) => Array2.from(self).map((a) => [a, f(a)]).sort(([, a], [, b]) => order(a, b)).map(([_]) => _));
 var empty2 = () => [];
 var of = (a) => [a];
 var map2 = /* @__PURE__ */ dual(2, (self, f) => self.map(f));
@@ -2307,6 +2314,21 @@ var postTask = (scheduler, f) => {
     cancelled = true;
   };
 };
+var channel;
+var makeChannel = () => {
+  const tasks = [];
+  const {
+    port1,
+    port2
+  } = new MessageChannel;
+  port1.onmessage = () => tasks.shift()();
+  return {
+    postTask(task) {
+      port2.postMessage(0);
+      tasks.push(task);
+    }
+  };
+};
 var setTimer = typeof globalThis.setImmediate === "function" ? (f) => {
   const timer = globalThis.setImmediate(f);
   return () => globalThis.clearImmediate(timer);
@@ -2314,6 +2336,9 @@ var setTimer = typeof globalThis.setImmediate === "function" ? (f) => {
   const scheduler = globalThis.scheduler;
   if (typeof scheduler?.postTask === "function")
     return postTask(scheduler, f);
+  if ("onmessage" in globalThis && typeof MessageChannel === "function") {
+    return postTask(channel ??= makeChannel(), f);
+  }
   const timer = setTimeout(f, 0);
   return () => clearTimeout(timer);
 };
@@ -5347,17 +5372,23 @@ var toStepWithMetadata = (schedule) => clockWith((clock) => map4(toStep(schedule
     });
   });
 }));
-var min3 = (schedules) => fromStep(map4(all(schedules.map(toStep)), (steps) => (now, input) => flatMap2(forEach(steps, (step) => matchEffect2(step(now, input), {
-  onSuccess: (result) => succeed3(result[1]),
-  onDone: () => undefined_,
-  onFailure: failCause
-})), (results) => {
-  const duration = minDuration(results);
-  if (duration === undefined) {
-    return done2(zero);
-  }
-  return succeed3([duration, duration]);
-})));
+var min3 = (schedules) => fromStep(map4(all(schedules.map(toStep)), (steps) => {
+  const active = steps;
+  return (now, input) => flatMap2(forEach(active, (step, index) => step === undefined ? undefined_ : matchEffect2(step(now, input), {
+    onSuccess: (result) => succeed3(result[1]),
+    onDone: () => {
+      active[index] = undefined;
+      return undefined_;
+    },
+    onFailure: failCause
+  })), (results) => {
+    const duration = minDuration(results);
+    if (duration === undefined) {
+      return done2(zero);
+    }
+    return succeed3([duration, duration]);
+  });
+}));
 var minDuration = (results) => {
   let min = undefined;
   for (let i = 0;i < results.length; i++) {
@@ -7612,7 +7643,6 @@ var Unknown = class extends ASTNodeImpl {
 var unknown = /* @__PURE__ */ new Unknown;
 var Literal = class extends ASTNodeImpl {
   _tag = "Literal";
-  literal;
   constructor(literal, annotations, checks, encoding, context) {
     super(annotations, checks, encoding, context);
     if (typeof literal === "number" && !globalThis.Number.isFinite(literal)) {
@@ -7621,7 +7651,8 @@ var Literal = class extends ASTNodeImpl {
     this.literal = literal;
   }
   getParser() {
-    return fromConst(this, this.literal);
+    const literal = this.literal;
+    return fromRefinement(this, (input) => input === literal);
   }
   matchPart(s, _options) {
     return s === globalThis.String(this.literal) ? this.literal : undefined;
@@ -7664,6 +7695,10 @@ var Number4 = class extends ASTNodeImpl {
   }
   matchPart(s, options) {
     return this._match(isStringFiniteRegExp, s, options);
+  }
+  getPrefixEnd(input, pos) {
+    templateNumberPrefix.lastIndex = pos;
+    return templateNumberPrefix.test(input) ? templateNumberPrefix.lastIndex : pos - 1;
   }
   _match(regexp, s, options) {
     if (!regexp.test(s))
@@ -9137,6 +9172,7 @@ function fromRefinement(ast, refinement) {
   refinements.set(parser, refinement);
   return parser;
 }
+var templateNumberPrefix = /* @__PURE__ */ new globalThis.RegExp(FINITE_PATTERN, "y");
 var parameterFromPropertyKey = /* @__PURE__ */ applyToSelfOrLastLinkEncodingIdempotent((ast) => {
   switch (ast._tag) {
     default:
