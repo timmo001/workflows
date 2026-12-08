@@ -16,7 +16,7 @@ on:
         required: false
         type: string
         # renovate: datasource=npm depName=jsr
-        default: "0.14.3"
+        default: "0.16.1"
       package-path:
         description: "Directory containing the package"
         required: false
