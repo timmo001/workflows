@@ -17,7 +17,7 @@ on:
         required: false
         type: string
         # renovate: datasource=node-version depName=node versioning=node
-        default: "26.14.0"
+        default: "26.15.0"
       file-types:
         required: false
         type: string
@@ -78,7 +78,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         env:
           # renovate: datasource=node-version depName=node versioning=node
-          NODE_VERSION: "26.14.0"
+          NODE_VERSION: "26.15.0"
         with:
           check-latest: true
           node-version: ${{ inputs.node-version || env.NODE_VERSION }}
