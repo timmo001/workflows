@@ -115,7 +115,7 @@ jobs:
 
       - name: Set up mise
         if: steps.key.outputs.signed == 'true'
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           working_directory: ${{ inputs.working-directory }}
           install_args: ${{ inputs.mise-install-args }}
@@ -204,7 +204,7 @@ jobs:
           export PATH="$build_tools:$PATH"
           dir="$RUNNER_TEMP/fdroid"
           mkdir -p "$dir/repo" "$dir/metadata"
-          cp -r "$FDROID_DIRECTORY/." "$dir/"
+          cp -R "$FDROID_DIRECTORY/." "$dir/"
           cp "$RUNNER_TEMP/$APK" "$dir/repo/"
           cd "$dir"
           chmod 600 config.yml
