@@ -89,6 +89,9 @@ jobs:
           ALCHEMY_STAGE: ${{ inputs.stage }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # So a build that reads the repository's releases, such as a docs
+          # site's changelog, isn't held to GitHub's unauthenticated rate limit
+          GITHUB_TOKEN: ${{ github.token }}
           ENV_LINES: ${{ inputs.env }}
           SECRET_ENV_LINES: ${{ secrets.SECRET_ENV }}
         run: |

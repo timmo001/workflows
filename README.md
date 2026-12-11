@@ -294,6 +294,10 @@ Pass `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as secrets, usually
 written to the repository by its own `stacks/github.ts` stack. Keep that stack
 out of CI.
 
+The deploy step also gets the job's `GITHUB_TOKEN`, with the caller's
+permissions, so a build that reads the repository's GitHub releases, such as a
+docs-kit site's changelog, isn't held to the unauthenticated rate limit.
+
 Values the stack reads at deploy time, such as a Worker's vars and secrets
 (`Config.string`, `Config.redacted`), go in `env` (plain) and the `SECRET_ENV`
 secret (masked), one `NAME=value` per line. They're set for the deploy step
