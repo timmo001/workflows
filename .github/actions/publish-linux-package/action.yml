@@ -1,0 +1,33 @@
+name: Publish Linux package stage
+description: Run one trusted stage of the reusable Linux package publication workflow
+inputs:
+  stage:
+    description: Internal workflow stage
+    required: true
+  packageName:
+    description: Allowlisted package name
+    required: true
+  format:
+    description: Package format, deb or rpm
+    required: true
+  sourceRepository:
+    description: Source owner and repository
+    required: true
+  sourceSha:
+    description: Full source commit SHA
+    required: true
+  sourceVisibility:
+    description: Source repository visibility from the event payload
+    required: false
+  allowlistUrl:
+    description: Pinned package allowlist URL
+    required: false
+  artifactName:
+    description: Validated artifact name for dispatch
+    required: false
+  sourceRunId:
+    description: Source workflow run ID
+    required: false
+runs:
+  using: node24
+  main: dist/index.js

@@ -20,6 +20,7 @@ const actions = [
   "r2-objects",
   "cloudflare-purge-cache",
   "stage-omarchy-plugin",
+  "publish-linux-package",
 ] as const;
 
 type Outcome = "written" | "current" | "stale";

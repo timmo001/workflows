@@ -1,0 +1,125 @@
+---
+name: Publish Linux packages
+
+# yamllint disable-line rule:truthy
+on:
+  workflow_call:
+    inputs:
+      package-name:
+        description: "Package name allowlisted for these formats in timmo001/arch-repo"
+        required: true
+        type: string
+      deb-artifact-name:
+        description: "Same-run artifact holding exactly one .deb to publish"
+        required: false
+        type: string
+        default: ""
+      rpm-artifact-name:
+        description: "Same-run artifact holding exactly one .rpm to publish"
+        required: false
+        type: string
+        default: ""
+    secrets:
+      ARCH_REPO_DISPATCH_TOKEN:
+        description: "Token limited to dispatching timmo001/arch-repo"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-linux-packages-${{ github.repository }}-${{ github.sha }}-${{ inputs.package-name }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan formats
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      formats: ${{ steps.plan.outputs.formats }}
+    steps:
+      - name: List the formats to publish
+        id: plan
+        env:
+          DEB_ARTIFACT: ${{ inputs.deb-artifact-name }}
+          RPM_ARTIFACT: ${{ inputs.rpm-artifact-name }}
+        run: |
+          formats="$(jq -cn --arg deb "$DEB_ARTIFACT" --arg rpm "$RPM_ARTIFACT" \
+            '[{format: "deb", artifact: $deb}, {format: "rpm", artifact: $rpm}] | map(select(.artifact != ""))')"
+          if [[ "$formats" == '[]' ]]; then
+            echo "::error::Pass deb-artifact-name, rpm-artifact-name or both"
+            exit 1
+          fi
+          echo "formats=$formats" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: Validate ${{ matrix.format }} package
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.formats) }}
+    steps:
+      - name: Validate publication contract
+        uses: $/.github/actions/publish-linux-package
+        with:
+          stage: validate-contract
+          packageName: ${{ inputs.package-name }}
+          format: ${{ matrix.format }}
+          sourceRepository: ${{ github.repository }}
+          sourceSha: ${{ github.sha }}
+          sourceVisibility: ${{ github.event.repository.visibility }}
+          allowlistUrl: https://raw.githubusercontent.com/timmo001/arch-repo/refs/heads/main/config/packages.json
+      - name: Download package files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/linux-packages
+      - name: Install package inspection tooling
+        if: matrix.format == 'rpm'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes rpm
+      - name: Build package candidate
+        uses: $/.github/actions/publish-linux-package
+        with:
+          stage: envelope
+          packageName: ${{ inputs.package-name }}
+          format: ${{ matrix.format }}
+          sourceRepository: ${{ github.repository }}
+          sourceSha: ${{ github.sha }}
+      - name: Upload validated package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-package-${{ matrix.format }}-${{ inputs.package-name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  dispatch:
+    name: Dispatch ${{ matrix.format }} publication
+    needs:
+      - plan
+      - package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.formats) }}
+    steps:
+      - name: Dispatch validated package
+        env:
+          GH_TOKEN: ${{ secrets.ARCH_REPO_DISPATCH_TOKEN }}
+        uses: $/.github/actions/publish-linux-package
+        with:
+          stage: dispatch
+          packageName: ${{ inputs.package-name }}
+          format: ${{ matrix.format }}
+          sourceRepository: ${{ github.repository }}
+          sourceSha: ${{ github.sha }}
+          sourceRunId: ${{ github.run_id }}
+          artifactName: linux-package-${{ matrix.format }}-${{ inputs.package-name }}-${{ github.run_id }}-${{ github.run_attempt }}

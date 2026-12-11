@@ -223,15 +223,26 @@ uses a separate `SOURCE_ARTIFACT_TOKEN`, selected only for source repositories
 and granted Actions read and Deployments read and write permissions. Build jobs
 never receive either token or the publisher's signing and R2 credentials.
 
+`publish-linux-packages.yml` sends a `.deb`, a `.rpm` or both, already built
+earlier in the same run, to the signed APT and RPM repositories at
+`packages.timmo.dev`. Pass `package-name` and the artifact holding each file,
+`deb-artifact-name` and `rpm-artifact-name`; each artifact must hold exactly one
+file of its format, named for `x86_64`/`amd64` or `noarch`/`all`, with no `~` or
+`^`. The package must be allowlisted for each format in the `timmo001/arch-repo`
+allowlist (its `formats`), and the built package's name must match
+`package-name`. It takes the same `ARCH_REPO_DISPATCH_TOKEN` as
+`build-arch-package.yml`, and only dispatches once every format has passed.
+
 `.github/actions/arch-source-deployment` lets the `timmo001/arch-repo`
 publisher record each publication as a deployment on the source repository at
 the published commit. The `start` stage creates the deployment and marks it in
 progress, linked to the publish run; the `finish` stage records success, with a
 link to the package file, or failure. Each package gets its own environment,
 `arch-git/<package>` for `-git` packages and `arch-bin/<package>` otherwise, so
-a new publish only supersedes earlier deployments of the same package. Pass a
-token with Deployments write permission on the source repositories as
-`GH_TOKEN`.
+a new publish only supersedes earlier deployments of the same package. Pass
+`format: deb` or `format: rpm` for the APT and RPM repositories, whose
+environments are `deb/<package>` and `rpm/<package>`. Pass a token with
+Deployments write permission on the source repositories as `GH_TOKEN`.
 
 `.github/actions/attest-release-assets` is a step-level action rather than a
 reusable workflow. Run it in the job that already holds the final files, before
