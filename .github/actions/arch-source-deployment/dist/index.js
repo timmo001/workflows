@@ -17122,13 +17122,20 @@ ${delimiter}
 
 // src/actions/arch-source-deployment/workflow.ts
 var SourceRepository = String6.check(isPattern2(/^timmo001\/[A-Za-z0-9._-]+$/));
+var Format = Literals(["arch", "deb", "rpm"]);
+var packageFilePatterns = {
+  arch: /^[A-Za-z0-9@._+:~-]+\.pkg\.tar\.zst$/,
+  deb: /^[A-Za-z0-9._+-]+_[A-Za-z0-9._+-]+_(amd64|all)\.deb$/,
+  rpm: /^[A-Za-z0-9._+-]+\.(x86_64|noarch)\.rpm$/
+};
 var StartInputs = Struct({
   stage: Literal2("start"),
   sourceRepository: SourceRepository,
   sourceSha: String6.check(isPattern2(/^[a-f0-9]{40}$/)),
   packageName: String6.check(isPattern2(/^[a-z0-9@_+][a-z0-9@._+-]*$/)),
-  packageFile: String6.check(isPattern2(/^[A-Za-z0-9@._+:~-]+\.pkg\.tar\.zst$/))
-});
+  format: optionalKey2(Format),
+  packageFile: String6
+}).check(makeFilter2((inputs) => packageFilePatterns[inputs.format ?? "arch"].test(inputs.packageFile) ? undefined : `Unexpected ${inputs.format ?? "arch"} package file: ${inputs.packageFile}`));
 var FinishInputs = Struct({
   stage: Literal2("finish"),
   sourceRepository: SourceRepository,
@@ -17138,15 +17145,27 @@ var FinishInputs = Struct({
 });
 var Inputs = Union2([StartInputs, FinishInputs]);
 var Deployment = Struct({ id: Number5 });
-var environmentName = (packageName) => packageName.endsWith("-git") ? `arch-git/${packageName}` : `arch-bin/${packageName}`;
-var environmentUrl = (packageFile) => `https://packages.timmo.dev/x86_64/${encodeURIComponent(packageFile)}`;
+var environmentName = (packageName, format = "arch") => {
+  if (format !== "arch")
+    return `${format}/${packageName}`;
+  return packageName.endsWith("-git") ? `arch-git/${packageName}` : `arch-bin/${packageName}`;
+};
+var poolPrefix = (packageName) => /^lib./.test(packageName) ? packageName.slice(0, 4) : packageName.slice(0, 1);
+var environmentUrl = (packageFile, format = "arch", packageName = "") => {
+  const file = encodeURIComponent(packageFile);
+  return value4(format).pipe(when3("arch", () => `https://packages.timmo.dev/x86_64/${file}`), when3("rpm", () => `https://packages.timmo.dev/rpm/x86_64/${file}`), when3("deb", () => `https://packages.timmo.dev/apt/pool/main/${poolPrefix(packageName)}/${packageName}/${file}`), exhaustive2);
+};
 var deploymentRequest = (inputs) => ({
   ref: inputs.sourceSha,
-  environment: environmentName(inputs.packageName),
+  environment: environmentName(inputs.packageName, inputs.format),
   auto_merge: false,
   required_contexts: [],
   description: `Publish ${inputs.packageName}`,
-  payload: { package: inputs.packageName, file: inputs.packageFile }
+  payload: {
+    package: inputs.packageName,
+    file: inputs.packageFile,
+    format: inputs.format ?? "arch"
+  }
 });
 var finishStatus = (inputs, logUrl) => value4(inputs.jobStatus).pipe(when3("success", () => ({
   state: "success",
@@ -17187,7 +17206,7 @@ var run3 = fn2("ArchSourceDeployment.run")(function* (inputs) {
     log_url: logUrl
   }).pipe(mapError3(toActionFailure2));
   yield* setOutput("deployment-id", String(deployment.id));
-  yield* setOutput("environment-url", environmentUrl(inputs.packageFile));
+  yield* setOutput("environment-url", environmentUrl(inputs.packageFile, inputs.format, inputs.packageName));
 });
 
 // src/actions/arch-source-deployment/main.ts
@@ -17197,6 +17216,7 @@ var program = gen2(function* () {
     "sourceRepository",
     "sourceSha",
     "packageName",
+    "format",
     "packageFile",
     "deploymentId",
     "environmentUrl",

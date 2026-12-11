@@ -14,6 +14,9 @@ inputs:
   packageName:
     description: Allowlisted Arch package name (start)
     required: false
+  format:
+    description: Package format, arch (default), deb or rpm (start)
+    required: false
   packageFile:
     description: Published package file name (start)
     required: false

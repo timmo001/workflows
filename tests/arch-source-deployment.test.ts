@@ -26,6 +26,52 @@ describe("arch-source-deployment", () => {
     );
   });
 
+  // These must match where arch-repo publishes each format
+  it.each([
+    [
+      "rpm",
+      "system-bridge-5.32.1-1.x86_64.rpm",
+      "system-bridge",
+      "rpm/system-bridge",
+      "https://packages.timmo.dev/rpm/x86_64/system-bridge-5.32.1-1.x86_64.rpm",
+    ],
+    [
+      "deb",
+      "system-bridge_5.32.1_amd64.deb",
+      "system-bridge",
+      "deb/system-bridge",
+      "https://packages.timmo.dev/apt/pool/main/s/system-bridge/system-bridge_5.32.1_amd64.deb",
+    ],
+    [
+      "deb",
+      "libexample_1.0_amd64.deb",
+      "libexample",
+      "deb/libexample",
+      "https://packages.timmo.dev/apt/pool/main/libe/libexample/libexample_1.0_amd64.deb",
+    ],
+  ] as const)(
+    "places a %s package in its environment and repository",
+    (format, packageFile, packageName, environment, url) => {
+      expect(environmentName(packageName, format)).toBe(environment);
+      expect(environmentUrl(packageFile, format, packageName)).toBe(url);
+    },
+  );
+
+  it("rejects a package file that doesn't match its format", () => {
+    expect(
+      Exit.isFailure(
+        decode({
+          stage: "start",
+          sourceRepository: "timmo001/example",
+          sourceSha: "0123456789abcdef0123456789abcdef01234567",
+          packageName: "example",
+          format: "rpm",
+          packageFile: "example_1.0_amd64.deb",
+        }),
+      ),
+    ).toBe(true);
+  });
+
   it("requires the start inputs for the start stage", () => {
     expect(
       Exit.isFailure(

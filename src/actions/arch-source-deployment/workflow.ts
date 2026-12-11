@@ -7,6 +7,16 @@ const SourceRepository = Schema.String.check(
   Schema.isPattern(/^timmo001\/[A-Za-z0-9._-]+$/),
 );
 
+export const Format = Schema.Literals(["arch", "deb", "rpm"]);
+
+export type Format = typeof Format.Type;
+
+const packageFilePatterns: Record<Format, RegExp> = {
+  arch: /^[A-Za-z0-9@._+:~-]+\.pkg\.tar\.zst$/,
+  deb: /^[A-Za-z0-9._+-]+_[A-Za-z0-9._+-]+_(amd64|all)\.deb$/,
+  rpm: /^[A-Za-z0-9._+-]+\.(x86_64|noarch)\.rpm$/,
+};
+
 const StartInputs = Schema.Struct({
   stage: Schema.Literal("start"),
   sourceRepository: SourceRepository,
@@ -14,10 +24,16 @@ const StartInputs = Schema.Struct({
   packageName: Schema.String.check(
     Schema.isPattern(/^[a-z0-9@_+][a-z0-9@._+-]*$/),
   ),
-  packageFile: Schema.String.check(
-    Schema.isPattern(/^[A-Za-z0-9@._+:~-]+\.pkg\.tar\.zst$/),
+  // Arch when left out, as before formats
+  format: Schema.optionalKey(Format),
+  packageFile: Schema.String,
+}).check(
+  Schema.makeFilter((inputs) =>
+    packageFilePatterns[inputs.format ?? "arch"].test(inputs.packageFile)
+      ? undefined
+      : `Unexpected ${inputs.format ?? "arch"} package file: ${inputs.packageFile}`,
   ),
-});
+);
 
 const FinishInputs = Schema.Struct({
   stage: Schema.Literal("finish"),
@@ -33,22 +49,54 @@ export type Inputs = typeof Inputs.Type;
 
 const Deployment = Schema.Struct({ id: Schema.Number });
 
-// One environment per package keeps -git and release channels apart.
-export const environmentName = (packageName: string) =>
-  packageName.endsWith("-git")
+// One environment per package and format keeps -git and release channels,
+// and the RPM and APT repositories, apart.
+export const environmentName = (
+  packageName: string,
+  format: Format = "arch",
+) => {
+  if (format !== "arch") return `${format}/${packageName}`;
+
+  return packageName.endsWith("-git")
     ? `arch-git/${packageName}`
     : `arch-bin/${packageName}`;
+};
 
-export const environmentUrl = (packageFile: string) =>
-  `https://packages.timmo.dev/x86_64/${encodeURIComponent(packageFile)}`;
+// The APT pool directory follows Debian's: lib packages by their first four
+// letters, the rest by their first.
+const poolPrefix = (packageName: string) =>
+  /^lib./.test(packageName) ? packageName.slice(0, 4) : packageName.slice(0, 1);
+
+export const environmentUrl = (
+  packageFile: string,
+  format: Format = "arch",
+  packageName = "",
+) => {
+  const file = encodeURIComponent(packageFile);
+
+  return Match.value(format).pipe(
+    Match.when("arch", () => `https://packages.timmo.dev/x86_64/${file}`),
+    Match.when("rpm", () => `https://packages.timmo.dev/rpm/x86_64/${file}`),
+    Match.when(
+      "deb",
+      () =>
+        `https://packages.timmo.dev/apt/pool/main/${poolPrefix(packageName)}/${packageName}/${file}`,
+    ),
+    Match.exhaustive,
+  );
+};
 
 export const deploymentRequest = (inputs: typeof StartInputs.Type) => ({
   ref: inputs.sourceSha,
-  environment: environmentName(inputs.packageName),
+  environment: environmentName(inputs.packageName, inputs.format),
   auto_merge: false,
   required_contexts: [],
   description: `Publish ${inputs.packageName}`,
-  payload: { package: inputs.packageName, file: inputs.packageFile },
+  payload: {
+    package: inputs.packageName,
+    file: inputs.packageFile,
+    format: inputs.format ?? "arch",
+  },
 });
 
 export const finishStatus = (
@@ -152,6 +200,6 @@ export const run = Effect.fn("ArchSourceDeployment.run")(function* (
   yield* ActionOutputs.setOutput("deployment-id", String(deployment.id));
   yield* ActionOutputs.setOutput(
     "environment-url",
-    environmentUrl(inputs.packageFile),
+    environmentUrl(inputs.packageFile, inputs.format, inputs.packageName),
   );
 });

@@ -10,6 +10,7 @@ const program = Effect.gen(function* () {
     "sourceRepository",
     "sourceSha",
     "packageName",
+    "format",
     "packageFile",
     "deploymentId",
     "environmentUrl",
