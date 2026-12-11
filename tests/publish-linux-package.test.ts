@@ -35,7 +35,7 @@ describe("publish-linux-package contract", () => {
     expect(validateIdentity(inputs)?.message).toContain(message);
   });
 
-  // arch-repo's publisher reads exactly these keys
+  // The timmo001/packages publisher reads exactly these keys
   it("names the format in the provenance", () => {
     expect(
       provenance(
@@ -71,7 +71,7 @@ describe("publish-linux-package candidate files", () => {
   it.effect.each([
     ["no package", []],
     ["two packages", ["example_1.0_amd64.deb", "example_1.1_amd64.deb"]],
-    ["a name arch-repo can't store", ["example_1.0~rc1_amd64.deb"]],
+    ["a name the publisher can't store", ["example_1.0~rc1_amd64.deb"]],
     ["another architecture", ["example_1.0_arm64.deb"]],
   ] as const)("rejects an artifact with %s", ([, files]) =>
     Effect.gen(function* () {

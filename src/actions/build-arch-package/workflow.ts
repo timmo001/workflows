@@ -360,9 +360,9 @@ const dispatch = Effect.fn("BuildArchPackage.dispatch")(function* (
   const sourceRunId = yield* requireInput(inputs.sourceRunId, "source-run-id");
 
   yield* GitHubCommand.run(
-    "dispatch the arch-repo build",
+    "dispatch the packages build",
     Api.empty({
-      endpoint: "repos/timmo001/arch-repo/dispatches",
+      endpoint: "repos/timmo001/packages/dispatches",
       method: "POST",
       body: dispatchPayload(
         artifactName,

@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       package-name:
-        description: "Package name allowlisted for these formats in timmo001/arch-repo"
+        description: "Package name allowlisted for these formats in timmo001/packages"
         required: true
         type: string
       deb-artifact-name:
@@ -21,7 +21,7 @@ on:
         default: ""
     secrets:
       ARCH_REPO_DISPATCH_TOKEN:
-        description: "Token limited to dispatching timmo001/arch-repo"
+        description: "Token limited to dispatching timmo001/packages"
         required: true
 
 permissions:
@@ -72,7 +72,7 @@ jobs:
           sourceRepository: ${{ github.repository }}
           sourceSha: ${{ github.sha }}
           sourceVisibility: ${{ github.event.repository.visibility }}
-          allowlistUrl: https://raw.githubusercontent.com/timmo001/arch-repo/refs/heads/main/config/packages.json
+          allowlistUrl: https://raw.githubusercontent.com/timmo001/packages/refs/heads/main/config/packages.json
       - name: Download package files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

@@ -21,7 +21,7 @@ on:
         default: ".scripts/linux/PKGBUILD"
     secrets:
       ARCH_REPO_DISPATCH_TOKEN:
-        description: "Token limited to dispatching timmo001/arch-repo"
+        description: "Token limited to dispatching timmo001/packages"
         required: true
     outputs:
       artifact-name:
@@ -54,7 +54,7 @@ jobs:
           sourceRepository: ${{ github.repository }}
           sourceSha: ${{ github.sha }}
           sourceVisibility: ${{ github.event.repository.visibility }}
-          allowlistUrl: https://raw.githubusercontent.com/timmo001/arch-repo/refs/heads/main/config/packages.json
+          allowlistUrl: https://raw.githubusercontent.com/timmo001/packages/refs/heads/main/config/packages.json
       - name: Check out exact source revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

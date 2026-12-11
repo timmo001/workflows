@@ -443,7 +443,7 @@ describe.each(["node", "bun"])("GitHub action bundles on %s", (runtime) => {
         const result = await test.run(runtime, dispatchBundle);
         expect(result.status).toBe(fail ? 1 : 0);
         expect(test.requests()).toEqual([
-          "POST /repos/timmo001/arch-repo/dispatches",
+          "POST /repos/timmo001/packages/dispatches",
         ]);
         expect(test.calls()).toEqual([]);
         expect(JSON.parse(test.api.calls[0]?.body ?? "")).toEqual({
@@ -461,7 +461,7 @@ describe.each(["node", "bun"])("GitHub action bundles on %s", (runtime) => {
 
         if (fail) {
           expect(result.stdout).toContain(
-            "::error title=Command failed::Server Error (HTTP 500): dispatch the arch-repo build",
+            "::error title=Command failed::Server Error (HTTP 500): dispatch the packages build",
           );
         } else expect(result.stdout).toBe("");
       } finally {

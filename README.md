@@ -215,10 +215,10 @@ publish it with `id-token: write`. The shared workflow does not accept package
 index credentials or modify the source repository.
 
 `build-arch-package.yml` builds only package and repository pairs listed in the
-public `timmo001/arch-repo` allowlist on its `main` branch, and the protected
+public `timmo001/packages` allowlist on its `main` branch, and the protected
 publisher checks them again before signing. Its
 `ARCH_REPO_DISPATCH_TOKEN` secret must be a fine-grained token selected only for
-`timmo001/arch-repo`, with Contents write permission. The protected publisher
+`timmo001/packages`, with Contents write permission. The protected publisher
 uses a separate `SOURCE_ARTIFACT_TOKEN`, selected only for source repositories
 and granted Actions read and Deployments read and write permissions. Build jobs
 never receive either token or the publisher's signing and R2 credentials.
@@ -228,12 +228,12 @@ earlier in the same run, to the signed APT and RPM repositories at
 `packages.timmo.dev`. Pass `package-name` and the artifact holding each file,
 `deb-artifact-name` and `rpm-artifact-name`; each artifact must hold exactly one
 file of its format, named for `x86_64`/`amd64` or `noarch`/`all`, with no `~` or
-`^`. The package must be allowlisted for each format in the `timmo001/arch-repo`
+`^`. The package must be allowlisted for each format in the `timmo001/packages`
 allowlist (its `formats`), and the built package's name must match
 `package-name`. It takes the same `ARCH_REPO_DISPATCH_TOKEN` as
 `build-arch-package.yml`, and only dispatches once every format has passed.
 
-`.github/actions/arch-source-deployment` lets the `timmo001/arch-repo`
+`.github/actions/arch-source-deployment` lets the `timmo001/packages`
 publisher record each publication as a deployment on the source repository at
 the published commit. The `start` stage creates the deployment and marks it in
 progress, linked to the publish run; the `finish` stage records success, with a

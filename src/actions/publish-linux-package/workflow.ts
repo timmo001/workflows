@@ -58,7 +58,7 @@ export const validateIdentity = (inputs: Inputs) => {
   }
 };
 
-// arch-repo reads the format from here; Arch candidates leave it out.
+// timmo001/packages reads the format from here; Arch candidates leave it out.
 export const provenance = (
   artifact: string,
   format: Format,
@@ -73,7 +73,7 @@ export const provenance = (
   source_sha: sourceSha,
 });
 
-// File names match what arch-repo accepts as an object key: no "~" or "^".
+// File names match what timmo001/packages accepts as an object key: no "~" or "^".
 export const inspectScript = String.raw`set -euo pipefail
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 mapfile -t packages < <(find "$PACKAGE_FILES_ROOT" -type f -name "*.$FORMAT" -print)
@@ -230,9 +230,9 @@ const dispatch = Effect.fn("PublishLinuxPackage.dispatch")(function* (
   const sourceRunId = yield* requireInput(inputs.sourceRunId, "source-run-id");
 
   yield* GitHubCommand.run(
-    `dispatch the arch-repo ${inputs.format} publication`,
+    `dispatch the packages ${inputs.format} publication`,
     Api.empty({
-      endpoint: "repos/timmo001/arch-repo/dispatches",
+      endpoint: "repos/timmo001/packages/dispatches",
       method: "POST",
       body: dispatchPayload(
         artifactName,

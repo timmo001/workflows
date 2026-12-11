@@ -26,7 +26,7 @@ describe("arch-source-deployment", () => {
     );
   });
 
-  // These must match where arch-repo publishes each format
+  // These must match where timmo001/packages publishes each format
   it.each([
     [
       "rpm",
@@ -108,7 +108,7 @@ describe("arch-source-deployment", () => {
           environmentUrl: "https://packages.timmo.dev/x86_64/a.pkg.tar.zst",
           jobStatus,
         },
-        "https://github.com/timmo001/arch-repo/actions/runs/1",
+        "https://github.com/timmo001/packages/actions/runs/1",
       ).state,
     ).toBe(state);
   });

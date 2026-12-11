@@ -17289,8 +17289,8 @@ var validate2 = fn2("BuildArchPackage.validate")(function* (inputs) {
 var dispatch = fn2("BuildArchPackage.dispatch")(function* (inputs) {
   const artifactName = yield* requireInput(inputs.artifactName, "artifact-name");
   const sourceRunId = yield* requireInput(inputs.sourceRunId, "source-run-id");
-  yield* run3("dispatch the arch-repo build", empty11({
-    endpoint: "repos/timmo001/arch-repo/dispatches",
+  yield* run3("dispatch the packages build", empty11({
+    endpoint: "repos/timmo001/packages/dispatches",
     method: "POST",
     body: dispatchPayload(artifactName, inputs.packageName, inputs.sourceRepository, sourceRunId, inputs.sourceSha)
   }));
