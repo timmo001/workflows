@@ -19,7 +19,7 @@
     "effect": "4.2.1"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.76.2",
+    "@effect/tsgo": "0.77.1",
     "@effect/vitest": "4.2.1",
     "@oxlint/plugins": "1.97.0",
     "@timmo001/oxlint-rules": "0.7.1",
