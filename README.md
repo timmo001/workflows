@@ -484,8 +484,10 @@ fails if that changed or added files under `generated-paths` (one per line;
 empty checks the whole working tree), then runs `task` (default `docs:build`,
 such as `docs:check ::: docs:build`) and any `extra-checks` commands from the
 repository root. An empty `generate-task` skips the regenerate and its check.
-It checks out the full history for Blume (`fetch-depth`, default `0`). The job
-is named `Docs`.
+It checks out the full history for Blume (`fetch-depth`, default `0`). The
+build and extra checks get the job's `GITHUB_TOKEN`, with the caller's
+permissions, so Blume reads the repository's GitHub releases without hitting
+the unauthenticated rate limit. The job is named `Docs`.
 
 <!-- markdownlint-disable MD013 -->
 

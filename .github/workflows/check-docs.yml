@@ -92,6 +92,7 @@ jobs:
       - name: Build and check docs
         if: inputs.task != ''
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           TASK: ${{ inputs.task }}
         run: |
           read -ra words <<< "$TASK"
@@ -100,4 +101,5 @@ jobs:
         if: inputs.extra-checks != ''
         env:
           EXTRA_CHECKS: ${{ inputs.extra-checks }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: bash -euo pipefail -c "$EXTRA_CHECKS"
