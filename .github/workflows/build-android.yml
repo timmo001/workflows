@@ -64,6 +64,20 @@ jobs:
         with:
           install-args: ${{ inputs.mise-install-args }}
           working-directory: ${{ inputs.working-directory }}
+      # Keeps Gradle's downloads between runs, so a build doesn't fetch every
+      # plugin and dependency again and fail when Maven Central rate limits
+      # the runner. publish-android-release.yml restores the same key
+      - name: Cache Gradle downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: >-
+            gradle-${{ runner.os }}-${{ runner.arch }}-${{ inputs.working-directory }}-${{
+            hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/*.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-${{ runner.arch }}-${{ inputs.working-directory }}-
       - name: Set up the build
         if: inputs.setup-command != ''
         env:

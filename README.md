@@ -509,6 +509,10 @@ APKs. Its inputs match `publish-android-release.yml`'s, so the two jobs read
 alike: `working-directory`, `mise-install-args`, `setup-command`,
 `build-command` (required), plus `apk-directory` (required), the APK folder
 uploaded as `artifact-name` (default `android-apk`). The job is named `Build`.
+It caches `~/.gradle/caches` and `~/.gradle/wrapper`, keyed on the Gradle
+build, wrapper and version catalog files, so a build doesn't download every
+dependency again; `publish-android-release.yml` restores the cache the default
+branch saved.
 
 `publish-aur.yml` can prepare its own files: set `prepare-command` to a trusted
 command that writes the final AUR files to `$AUR_PACKAGE_DIR` from the full

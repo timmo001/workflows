@@ -120,6 +120,21 @@ jobs:
           working_directory: ${{ inputs.working-directory }}
           install_args: ${{ inputs.mise-install-args }}
 
+      # Gradle's downloads, saved by build-android.yml on the default branch.
+      # Restore only, as a cache saved on a tag isn't seen by other runs
+      - name: Restore Gradle downloads
+        if: steps.key.outputs.signed == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: >-
+            gradle-${{ runner.os }}-${{ runner.arch }}-${{ inputs.working-directory }}-${{
+            hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/*.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-${{ runner.arch }}-${{ inputs.working-directory }}-
+
       - name: Set up the build
         if: steps.key.outputs.signed == 'true' && inputs.setup-command != ''
         working-directory: ${{ inputs.working-directory }}
