@@ -7,7 +7,7 @@
   `pull_request` here, so this repository lints itself with them.
 - `.github/actions/<name>/`: actions called by those workflows. Most are Node
   actions (`using: node24`, `main: dist/index.js`) built from TypeScript.
-  `setup-actionlint`, `attest-release-assets` and `publish-release-assets` are
+  `setup-jactionlint`, `attest-release-assets` and `publish-release-assets` are
   plain composite actions with no source in `src/`.
 - `src/actions/<name>/`: Node action source. `workflow.ts` exports the input
   `Schema` and `run`, so tests can import them. `main.ts` decodes inputs with
@@ -25,8 +25,7 @@
   their required check context (`<caller job id> / <job name>`). Call that out
   and update `README.md` when a contract or documented behaviour changes.
 - Reference actions in this repository with `uses: $/.github/actions/<name>` so
-  they resolve from the same commit as the workflow. `.github/actionlint.yaml`
-  ignores the error actionlint 1.7.12 still raises for this syntax.
+  they resolve from the same commit as the workflow.
 - Pin third-party actions to a full commit SHA with a `# vX.Y.Z` comment.
   Renovate (`timmo001/renovate-config`) updates them, and updates tool versions
   marked with a `# renovate:` comment.

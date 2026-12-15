@@ -5,12 +5,12 @@ name: Lint general
 on:
   workflow_call:
     inputs:
-      actionlint-version:
-        description: "actionlint version to use"
+      jactionlint-version:
+        description: "jactionlint version to use"
         required: false
         type: string
-        # renovate: datasource=github-releases depName=rhysd/actionlint
-        default: "1.7.12"
+        # renovate: datasource=github-releases depName=jdx/jactionlint
+        default: "2.7.2"
       lint-markdown:
         description: "Run markdownlint"
         required: false
@@ -22,7 +22,7 @@ on:
         type: boolean
         default: true
       lint-actions:
-        description: "Run actionlint"
+        description: "Run jactionlint"
         required: false
         type: boolean
         default: true
@@ -73,11 +73,11 @@ jobs:
       - name: Setup bun
         if: ${{ inputs.lint-markdown || inputs.lint-yaml }}
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - name: Set up actionlint
+      - name: Set up jactionlint
         if: ${{ inputs.lint-actions }}
-        uses: $/.github/actions/setup-actionlint
+        uses: $/.github/actions/setup-jactionlint
         with:
-          version: ${{ inputs.actionlint-version }}
+          version: ${{ inputs.jactionlint-version }}
       - name: Set up Python
         if: ${{ inputs.lint-skills }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -95,9 +95,11 @@ jobs:
       - name: Lint YAML
         if: ${{ !cancelled() && inputs.lint-yaml }}
         run: bunx yamllint .
+      # The correctness profile keeps actionlint's checks, without the security
+      # and policy rules of jactionlint's default profile.
       - name: Lint GitHub Actions workflows
         if: ${{ !cancelled() && inputs.lint-actions }}
-        run: actionlint -shellcheck= -pyflakes=
+        run: jactionlint --profile correctness --shellcheck= --pyflakes=
       - name: Lint shell scripts
         if: ${{ !cancelled() && inputs.lint-shell }}
         uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0

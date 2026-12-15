@@ -1,0 +1,26 @@
+name: Set up jactionlint
+description: >-
+  Download a Linux x86_64 jactionlint release, verify its build provenance
+  attestation and add it to PATH
+inputs:
+  version:
+    description: jactionlint version to install, without the leading v
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Download and verify jactionlint
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        archive="jactionlint_${VERSION}_linux_amd64.tar.gz"
+        install_dir="$RUNNER_TEMP/jactionlint"
+        mkdir -p "$install_dir"
+        gh release download "v${VERSION}" --repo jdx/jactionlint \
+          --pattern "$archive" --dir "$RUNNER_TEMP"
+        gh attestation verify "$RUNNER_TEMP/$archive" --repo jdx/jactionlint
+        tar xzf "$RUNNER_TEMP/$archive" -C "$install_dir" jactionlint
+        echo "$install_dir" >> "$GITHUB_PATH"

@@ -47,7 +47,7 @@ request.
 ## hk base
 
 [`hk/base.pkl`](hk/base.pkl) is a shared [hk](https://hk.jdx.dev) config with
-the checks `lint-general.yml` runs (markdownlint-cli2, yamllint, actionlint,
+the checks `lint-general.yml` runs (markdownlint-cli2, yamllint, jactionlint,
 ShellCheck), plus Oxlint for repositories with their own Oxlint config. Each
 runs on the files a push changes, before it leaves the machine. It is
 check-only and has no pre-commit hook. `publish-hk-base.yml` attaches it to
@@ -71,7 +71,7 @@ hooks {
 
 <!-- markdownlint-enable MD013 -->
 
-Pin `npm:markdownlint-cli2`, `yamllint`, `actionlint` and `shellcheck` in the
+Pin `npm:markdownlint-cli2`, `yamllint`, `jactionlint` and `shellcheck` in the
 repository's `mise.toml`. The Oxlint step runs `bunx oxlint`, so it uses the
 repository's own Oxlint version, and passes when a push only touches files its
 config ignores. Install hk's hooks once per machine with
@@ -107,11 +107,19 @@ The caller owns its Oxlint config, rule packages and warning policy. The
 workflow sets up Node.js for JavaScript plugins and supports a package
 directory through `code-path`.
 
-`lint-general.yml` runs markdownlint, yamllint and actionlint as steps of one
+`lint-general.yml` runs markdownlint, yamllint and jactionlint as steps of one
 `Lint` job, so a run bills one job instead of one per linter. ShellCheck
 (`lint-shell`) and Agent Skills validation (`lint-skills`) are opt-in. Every
 enabled linter runs even when an earlier one fails. The check context is
 `<caller job id> / Lint`.
+
+`lint-actionlint.yml` and `lint-general.yml` run
+[jactionlint](https://jactionlint.jdx.dev), the maintained fork of actionlint,
+with `--profile correctness`, which keeps actionlint's checks without the
+security and policy rules of jactionlint's default profile. The hk base does
+the same. The version input is `jactionlint-version`; it replaced
+`actionlint-version` in 20261215.0. `lint-actionlint.yml`'s check context is
+still `<caller job id> / 👕 ActionLint`.
 
 Every job sets `timeout-minutes`, so a hung step fails within minutes instead
 of running to GitHub's six-hour default.

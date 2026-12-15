@@ -34,7 +34,17 @@ local lint = new Mapping<String, Step> {
   ["yamllint"] = (Builtins.yamllint) {
     check = "yamllint {{files}}"
   }
-  ["actionlint"] = Builtins.actionlint
+  // jactionlint's correctness profile keeps actionlint's checks, without the
+  // security and policy rules of its default profile, matching CI.
+  ["jactionlint"] = (Builtins.jactionlint) {
+    check { command { argv = List("jactionlint", "--profile", "correctness", "--format", "gcc", "{{files}}") } }
+    check_diff {
+      command {
+        argv = List("hk", "util", "sarif-diff", "--", "jactionlint", "--profile", "correctness", "--format", "sarif", "{{files}}")
+      }
+    }
+    fix { command { argv = List("jactionlint", "--profile", "correctness", "--fix", "{{files}}") } }
+  }
   ["shellcheck"] = Builtins.shellcheck
 }
 
