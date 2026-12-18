@@ -7,7 +7,7 @@
   `pull_request` here, so this repository lints itself with them.
 - `.github/actions/<name>/`: actions called by those workflows. Most are Node
   actions (`using: node24`, `main: dist/index.js`) built from TypeScript.
-  `setup-jactionlint`, `attest-release-assets` and `publish-release-assets` are
+  `setup-arbitre`, `attest-release-assets` and `publish-release-assets` are
   plain composite actions with no source in `src/`.
 - `src/actions/<name>/`: Node action source. `workflow.ts` exports the input
   `Schema` and `run`, so tests can import them. `main.ts` decodes inputs with

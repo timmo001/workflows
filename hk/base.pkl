@@ -34,16 +34,27 @@ local lint = new Mapping<String, Step> {
   ["yamllint"] = (Builtins.yamllint) {
     check = "yamllint {{files}}"
   }
-  // jactionlint's correctness profile keeps actionlint's checks, without the
-  // security and policy rules of its default profile, matching CI.
-  ["jactionlint"] = (Builtins.jactionlint) {
-    check { command { argv = List("jactionlint", "--profile", "correctness", "--format", "gcc", "{{files}}") } }
-    check_diff {
-      command {
-        argv = List("hk", "util", "sarif-diff", "--", "jactionlint", "--profile", "correctness", "--format", "sarif", "{{files}}")
-      }
+  // arbitre's correctness profile keeps actionlint's checks, without the
+  // security and policy rules of its default profile, matching CI. hk has no
+  // arbitre builtin yet, so this is Builtins.jactionlint under the new name.
+  ["arbitre"] {
+    glob = List(".github/workflows/*.y*ml", ".github/actions/**/action.y*ml", ".github/dependabot.y*ml")
+    batch = true
+    diagnostic_format = "gcc"
+    check = new CommandSpec {
+      command = new Command { argv = List("arbitre", "--profile", "correctness", "--format", "gcc", "{{files}}") }
+      effect = "read"
     }
-    fix { command { argv = List("jactionlint", "--profile", "correctness", "--fix", "{{files}}") } }
+    check_diff = new CommandSpec {
+      command = new Command {
+        argv = List("hk", "util", "sarif-diff", "--", "arbitre", "--profile", "correctness", "--format", "sarif", "{{files}}")
+      }
+      effect = "read"
+    }
+    fix = new CommandSpec {
+      command = new Command { argv = List("arbitre", "--profile", "correctness", "--fix", "{{files}}") }
+      effect = "write"
+    }
   }
   ["shellcheck"] = Builtins.shellcheck
 }

@@ -1,0 +1,40 @@
+name: Set up arbitre
+description: >-
+  Download a Linux x86_64 arbitre release, verify its build provenance
+  attestation and add it to PATH. A 2.x version installs jactionlint, arbitre's
+  name before v3, as arbitre.
+inputs:
+  version:
+    description: arbitre version to install, without the leading v
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Download and verify arbitre
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        # jactionlint was renamed to arbitre at v3.0.0. Earlier releases keep
+        # the old name, and their attestations name the old repository.
+        name=arbitre
+        repo=jdx/arbitre
+        case "$VERSION" in
+          [012].*)
+            name=jactionlint
+            repo=jdx/jactionlint
+            ;;
+        esac
+        archive="${name}_${VERSION}_linux_amd64.tar.gz"
+        install_dir="$RUNNER_TEMP/arbitre"
+        mkdir -p "$install_dir"
+        gh release download "v${VERSION}" --repo "$repo" \
+          --pattern "$archive" --dir "$RUNNER_TEMP"
+        gh attestation verify "$RUNNER_TEMP/$archive" --repo "$repo"
+        tar xzf "$RUNNER_TEMP/$archive" -C "$install_dir" "$name"
+        if [[ "$name" != arbitre ]]; then
+          ln -s "$name" "$install_dir/arbitre"
+        fi
+        echo "$install_dir" >> "$GITHUB_PATH"

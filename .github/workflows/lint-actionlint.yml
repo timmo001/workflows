@@ -13,17 +13,22 @@ on:
       - synchronize
   workflow_call:
     inputs:
-      jactionlint-version:
-        description: "jactionlint version to use"
+      arbitre-version:
+        description: "arbitre version to use"
         required: false
         type: string
-        # renovate: datasource=github-releases depName=jdx/jactionlint
-        default: "2.7.2"
+        # renovate: datasource=github-releases depName=jdx/arbitre
+        default: "3.0.0"
+      jactionlint-version:
+        description: "Deprecated: use arbitre-version. Sets the arbitre version when given"
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
 
 env:
-  # renovate: datasource=github-releases depName=jdx/jactionlint
-  JACTIONLINT_VERSION: "2.7.2"
+  # renovate: datasource=github-releases depName=jdx/arbitre
+  ARBITRE_VERSION: "3.0.0"
 
 jobs:
   lint-actionlint:
@@ -33,11 +38,11 @@ jobs:
     steps:
       - name: ⤵️ Check out code from GitHub
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: ⤵️ Set up jactionlint
-        uses: $/.github/actions/setup-jactionlint
+      - name: ⤵️ Set up arbitre
+        uses: $/.github/actions/setup-arbitre
         with:
-          version: ${{ inputs.jactionlint-version || env.JACTIONLINT_VERSION }}
+          version: ${{ inputs.jactionlint-version || inputs.arbitre-version || env.ARBITRE_VERSION }}
       # The correctness profile keeps actionlint's checks, without the security
-      # and policy rules of jactionlint's default profile.
-      - name: 🚀 Run jactionlint
-        run: jactionlint --profile correctness
+      # and policy rules of arbitre's default profile.
+      - name: 🚀 Run arbitre
+        run: arbitre --profile correctness
