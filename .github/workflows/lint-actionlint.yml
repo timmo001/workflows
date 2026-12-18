@@ -23,7 +23,7 @@ on:
 
 env:
   # renovate: datasource=github-releases depName=jdx/jactionlint
-  JACTIONLINT_VERSION: "2.7.2"
+  JACTIONLINT_VERSION: "3.0.0"
 
 jobs:
   lint-actionlint:
