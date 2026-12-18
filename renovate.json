@@ -1,5 +1,12 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "enabled": false,
-  "extends": ["github>timmo001/renovate-config"]
+  "extends": ["github>timmo001/renovate-config"],
+  "packageRules": [
+    {
+      "description": "jactionlint 3.0.0 is the project renamed to arbitre: its release has no jactionlint_<version> archive for setup-jactionlint, and mise can't verify it under the jactionlint name. Hold on 2.x until the move to arbitre.",
+      "matchPackageNames": ["jactionlint", "jdx/jactionlint"],
+      "allowedVersions": "<3"
+    }
+  ]
 }
