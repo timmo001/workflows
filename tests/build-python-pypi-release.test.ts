@@ -259,7 +259,11 @@ describe("build-python-pypi-release source immutability", () => {
   );
 });
 
-describe("build-python-pypi-release packaging parity", () => {
+// Each case spawns several Python processes, which can pass vitest's 5s default
+// on a loaded machine.
+const pythonTimeout = { timeout: 30_000 };
+
+describe("build-python-pypi-release packaging parity", pythonTimeout, () => {
   it.effect.each([
     { name: "Friendly-Bard", expected: "friendly-bard" },
     { name: "oslo.concurrency", expected: "oslo-concurrency" },
@@ -311,161 +315,136 @@ describe("build-python-pypi-release packaging parity", () => {
   );
 });
 
-describe("build-python-pypi-release distribution contract", () => {
-  it.effect(
-    "accepts one matching wheel and sdist, including normalised names",
-    () =>
+describe(
+  "build-python-pypi-release distribution contract",
+  pythonTimeout,
+  () => {
+    it.effect(
+      "accepts one matching wheel and sdist, including normalised names",
+      () =>
+        Effect.gen(function* () {
+          const root = yield* tempDirectory("python-release-dist-");
+          const dist = join(root, "dist");
+          yield* writeDistributions(dist, {
+            packageName: "example-pkg",
+            version: "1.0.0",
+            metadataName: "Example.Pkg",
+          });
+          yield* runPython(validateDistributionsScript, {
+            PACKAGE_NAME: "Example.Pkg",
+            RELEASE_TAG: "1.0.0",
+            DIST_DIR: dist,
+          });
+        }).pipe(Effect.provide(platformLayer)),
+    );
+
+    it.effect("accepts filename version 1.0 against release tag 1.0.0", () =>
       Effect.gen(function* () {
         const root = yield* tempDirectory("python-release-dist-");
         const dist = join(root, "dist");
         yield* writeDistributions(dist, {
-          packageName: "example-pkg",
-          version: "1.0.0",
-          metadataName: "Example.Pkg",
+          packageName: "foo",
+          version: "1.0",
+          metadataVersion: "1.0.0",
         });
         yield* runPython(validateDistributionsScript, {
-          PACKAGE_NAME: "Example.Pkg",
+          PACKAGE_NAME: "foo",
           RELEASE_TAG: "1.0.0",
           DIST_DIR: dist,
         });
       }).pipe(Effect.provide(platformLayer)),
-  );
+    );
 
-  it.effect("accepts filename version 1.0 against release tag 1.0.0", () =>
-    Effect.gen(function* () {
-      const root = yield* tempDirectory("python-release-dist-");
-      const dist = join(root, "dist");
-      yield* writeDistributions(dist, {
-        packageName: "foo",
-        version: "1.0",
-        metadataVersion: "1.0.0",
-      });
-      yield* runPython(validateDistributionsScript, {
-        PACKAGE_NAME: "foo",
-        RELEASE_TAG: "1.0.0",
-        DIST_DIR: dist,
-      });
-    }).pipe(Effect.provide(platformLayer)),
-  );
+    it.effect("rejects extra files and missing distributions", () =>
+      Effect.gen(function* () {
+        const root = yield* tempDirectory("python-release-dist-");
+        const extra = join(root, "extra");
+        yield* writeDistributions(extra, {
+          packageName: "foo",
+          version: "1.0.0",
+          extraFiles: ["notes.txt"],
+        });
 
-  it.effect("rejects extra files and missing distributions", () =>
-    Effect.gen(function* () {
-      const root = yield* tempDirectory("python-release-dist-");
-      const extra = join(root, "extra");
-      yield* writeDistributions(extra, {
-        packageName: "foo",
-        version: "1.0.0",
-        extraFiles: ["notes.txt"],
-      });
+        expect(
+          (yield* pythonFailure(validateDistributionsScript, {
+            PACKAGE_NAME: "foo",
+            RELEASE_TAG: "1.0.0",
+            DIST_DIR: extra,
+          })).stderr,
+        ).toMatch(/exactly one wheel and one \.tar\.gz/);
 
-      expect(
-        (yield* pythonFailure(validateDistributionsScript, {
-          PACKAGE_NAME: "foo",
-          RELEASE_TAG: "1.0.0",
-          DIST_DIR: extra,
-        })).stderr,
-      ).toMatch(/exactly one wheel and one \.tar\.gz/);
+        const missing = join(root, "missing");
+        yield* writeDistributions(missing, {
+          packageName: "foo",
+          version: "1.0.0",
+          skipSdist: true,
+        });
 
-      const missing = join(root, "missing");
-      yield* writeDistributions(missing, {
-        packageName: "foo",
-        version: "1.0.0",
-        skipSdist: true,
-      });
+        expect(
+          (yield* pythonFailure(validateDistributionsScript, {
+            PACKAGE_NAME: "foo",
+            RELEASE_TAG: "1.0.0",
+            DIST_DIR: missing,
+          })).stderr,
+        ).toMatch(/exactly one wheel and one \.tar\.gz/);
+      }).pipe(Effect.provide(platformLayer)),
+    );
 
-      expect(
-        (yield* pythonFailure(validateDistributionsScript, {
-          PACKAGE_NAME: "foo",
-          RELEASE_TAG: "1.0.0",
-          DIST_DIR: missing,
-        })).stderr,
-      ).toMatch(/exactly one wheel and one \.tar\.gz/);
-    }).pipe(Effect.provide(platformLayer)),
-  );
+    it.effect("rejects filename and metadata identity mismatches", () =>
+      Effect.gen(function* () {
+        const root = yield* tempDirectory("python-release-dist-");
+        const filename = join(root, "filename");
+        yield* writeDistributions(filename, {
+          packageName: "other",
+          version: "1.0.0",
+        });
 
-  it.effect("rejects filename and metadata identity mismatches", () =>
-    Effect.gen(function* () {
-      const root = yield* tempDirectory("python-release-dist-");
-      const filename = join(root, "filename");
-      yield* writeDistributions(filename, {
-        packageName: "other",
-        version: "1.0.0",
-      });
+        expect(
+          (yield* pythonFailure(validateDistributionsScript, {
+            PACKAGE_NAME: "foo",
+            RELEASE_TAG: "1.0.0",
+            DIST_DIR: filename,
+          })).stderr,
+        ).toMatch(/wheel filename identifies/);
 
-      expect(
-        (yield* pythonFailure(validateDistributionsScript, {
-          PACKAGE_NAME: "foo",
-          RELEASE_TAG: "1.0.0",
-          DIST_DIR: filename,
-        })).stderr,
-      ).toMatch(/wheel filename identifies/);
+        const metadata = join(root, "metadata");
+        yield* writeDistributions(metadata, {
+          packageName: "foo",
+          version: "1.0.0",
+          metadataName: "other",
+        });
 
-      const metadata = join(root, "metadata");
-      yield* writeDistributions(metadata, {
-        packageName: "foo",
-        version: "1.0.0",
-        metadataName: "other",
-      });
+        expect(
+          (yield* pythonFailure(validateDistributionsScript, {
+            PACKAGE_NAME: "foo",
+            RELEASE_TAG: "1.0.0",
+            DIST_DIR: metadata,
+          })).stderr,
+        ).toMatch(/wheel metadata identifies/);
+      }).pipe(Effect.provide(platformLayer)),
+    );
 
-      expect(
-        (yield* pythonFailure(validateDistributionsScript, {
-          PACKAGE_NAME: "foo",
-          RELEASE_TAG: "1.0.0",
-          DIST_DIR: metadata,
-        })).stderr,
-      ).toMatch(/wheel metadata identifies/);
-    }).pipe(Effect.provide(platformLayer)),
-  );
+    it.effect("rejects a second METADATA file", () =>
+      Effect.gen(function* () {
+        const root = yield* tempDirectory("python-release-dist-");
+        const dist = join(root, "dist");
+        yield* writeDistributions(dist, {
+          packageName: "foo",
+          version: "1.0.0",
+          extraWheelEntries: [["bar-1.0.0.dist-info/METADATA", "Name: bar\n"]],
+        });
 
-  it.effect("rejects a second METADATA file", () =>
-    Effect.gen(function* () {
-      const root = yield* tempDirectory("python-release-dist-");
-      const dist = join(root, "dist");
-      yield* writeDistributions(dist, {
-        packageName: "foo",
-        version: "1.0.0",
-        extraWheelEntries: [["bar-1.0.0.dist-info/METADATA", "Name: bar\n"]],
-      });
+        expect(
+          (yield* pythonFailure(validateDistributionsScript, {
+            PACKAGE_NAME: "foo",
+            RELEASE_TAG: "1.0.0",
+            DIST_DIR: dist,
+          })).stderr,
+        ).toMatch(/exactly one METADATA file/);
+      }).pipe(Effect.provide(platformLayer)),
+    );
 
-      expect(
-        (yield* pythonFailure(validateDistributionsScript, {
-          PACKAGE_NAME: "foo",
-          RELEASE_TAG: "1.0.0",
-          DIST_DIR: dist,
-        })).stderr,
-      ).toMatch(/exactly one METADATA file/);
-    }).pipe(Effect.provide(platformLayer)),
-  );
-
-  it.effect("ignores unsafe extra members without extracting them", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const root = yield* tempDirectory("python-release-dist-");
-      const sentinel = join(root, "sentinel.txt");
-      yield* fs.writeFileString(sentinel, "safe\n");
-      const dist = join(root, "dist");
-      yield* writeDistributions(dist, {
-        packageName: "foo",
-        version: "1.0.0",
-        extraWheelEntries: [
-          ["../sentinel.txt", "pwned\n"],
-          ["../evil.dist-info/METADATA", "Name: evil\nVersion: 1.0.0\n"],
-        ],
-        extraSdistEntries: [["../sentinel.txt", "pwned\n"]],
-      });
-      yield* runPython(validateDistributionsScript, {
-        PACKAGE_NAME: "foo",
-        RELEASE_TAG: "1.0.0",
-        DIST_DIR: dist,
-      });
-      expect(yield* fs.readFileString(sentinel)).toBe("safe\n");
-      expect(yield* fs.exists(join(root, "evil.dist-info"))).toBe(false);
-    }).pipe(Effect.provide(platformLayer)),
-  );
-
-  it.effect(
-    "rejects traversal-only metadata without writing outside dist",
-    () =>
+    it.effect("ignores unsafe extra members without extracting them", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const root = yield* tempDirectory("python-release-dist-");
@@ -475,14 +454,13 @@ describe("build-python-pypi-release distribution contract", () => {
         yield* writeDistributions(dist, {
           packageName: "foo",
           version: "1.0.0",
-          omitDefaultMetadata: true,
-          omitDefaultPkgInfo: true,
           extraWheelEntries: [
-            ["../evil.dist-info/METADATA", "Name: foo\nVersion: 1.0.0\n"],
+            ["../sentinel.txt", "pwned\n"],
+            ["../evil.dist-info/METADATA", "Name: evil\nVersion: 1.0.0\n"],
           ],
-          extraSdistEntries: [["../PKG-INFO", "Name: foo\nVersion: 1.0.0\n"]],
+          extraSdistEntries: [["../sentinel.txt", "pwned\n"]],
         });
-        yield* pythonFailure(validateDistributionsScript, {
+        yield* runPython(validateDistributionsScript, {
           PACKAGE_NAME: "foo",
           RELEASE_TAG: "1.0.0",
           DIST_DIR: dist,
@@ -490,17 +468,46 @@ describe("build-python-pypi-release distribution contract", () => {
         expect(yield* fs.readFileString(sentinel)).toBe("safe\n");
         expect(yield* fs.exists(join(root, "evil.dist-info"))).toBe(false);
       }).pipe(Effect.provide(platformLayer)),
-  );
+    );
 
-  it.effect("rejects a symlink PKG-INFO without following it", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const root = yield* tempDirectory("python-release-dist-");
-      const dist = join(root, "dist");
-      yield* fs.makeDirectory(dist, { recursive: true });
-      yield* exec(yield* python, [
-        "-c",
-        `
+    it.effect(
+      "rejects traversal-only metadata without writing outside dist",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const root = yield* tempDirectory("python-release-dist-");
+          const sentinel = join(root, "sentinel.txt");
+          yield* fs.writeFileString(sentinel, "safe\n");
+          const dist = join(root, "dist");
+          yield* writeDistributions(dist, {
+            packageName: "foo",
+            version: "1.0.0",
+            omitDefaultMetadata: true,
+            omitDefaultPkgInfo: true,
+            extraWheelEntries: [
+              ["../evil.dist-info/METADATA", "Name: foo\nVersion: 1.0.0\n"],
+            ],
+            extraSdistEntries: [["../PKG-INFO", "Name: foo\nVersion: 1.0.0\n"]],
+          });
+          yield* pythonFailure(validateDistributionsScript, {
+            PACKAGE_NAME: "foo",
+            RELEASE_TAG: "1.0.0",
+            DIST_DIR: dist,
+          });
+          expect(yield* fs.readFileString(sentinel)).toBe("safe\n");
+          expect(yield* fs.exists(join(root, "evil.dist-info"))).toBe(false);
+        }).pipe(Effect.provide(platformLayer)),
+    );
+
+    it.effect("rejects a symlink PKG-INFO without following it", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const root = yield* tempDirectory("python-release-dist-");
+        const dist = join(root, "dist");
+        yield* fs.makeDirectory(dist, { recursive: true });
+        yield* exec(yield* python, [
+          "-c",
+          `
 import tarfile
 from pathlib import Path
 from zipfile import ZipFile
@@ -515,15 +522,16 @@ with tarfile.open(dist / "foo-1.0.0.tar.gz", "w:gz") as archive:
     link.linkname = "/etc/passwd"
     archive.addfile(link)
 `,
-      ]);
+        ]);
 
-      expect(
-        (yield* pythonFailure(validateDistributionsScript, {
-          PACKAGE_NAME: "foo",
-          RELEASE_TAG: "1.0.0",
-          DIST_DIR: dist,
-        })).stderr,
-      ).toMatch(/one top-level PKG-INFO/);
-    }).pipe(Effect.provide(platformLayer)),
-  );
-});
+        expect(
+          (yield* pythonFailure(validateDistributionsScript, {
+            PACKAGE_NAME: "foo",
+            RELEASE_TAG: "1.0.0",
+            DIST_DIR: dist,
+          })).stderr,
+        ).toMatch(/one top-level PKG-INFO/);
+      }).pipe(Effect.provide(platformLayer)),
+    );
+  },
+);
