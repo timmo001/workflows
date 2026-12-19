@@ -4,11 +4,6 @@
   "extends": ["github>timmo001/renovate-config"],
   "packageRules": [
     {
-      "description": "@effect/tsgo 0.78.0 supports TypeScript 7.0.2 and 7.1 prereleases only, so its prepare script fails on 7.1.2. Hold TypeScript below 7.1 until an @effect/tsgo release supports it.",
-      "matchDepNames": ["typescript"],
-      "allowedVersions": "<7.1"
-    },
-    {
       "description": "jactionlint 3.0.0 is the project renamed to arbitre: its release has no jactionlint_<version> archive for setup-jactionlint, and mise can't verify it under the jactionlint name. Hold on 2.x until the move to arbitre.",
       "matchPackageNames": ["jactionlint", "jdx/jactionlint"],
       "allowedVersions": "<3"
