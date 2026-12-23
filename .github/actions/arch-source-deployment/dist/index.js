@@ -16604,10 +16604,43 @@ class GitHub extends Service()("@timmo001/effect-gh/GitHub") {
 }
 var defaultBaseUrl = "https://api.github.com";
 var uploadsUrl = "https://uploads.github.com/user-attachments/assets";
+var githubHosts = new Set([
+  "github.com",
+  "api.github.com",
+  "uploads.github.com"
+]);
+var tokenHost = (url) => githubHosts.has(url.host) ? "github.com" : url.host;
+var parseUrl = (value, name) => {
+  if (!URL.canParse(value))
+    throw new Error(`The ${name} is not a valid URL.`);
+  return new URL(value);
+};
+var requireWebUrl = (url, name) => {
+  if (url.protocol !== "http:" && url.protocol !== "https:")
+    throw new Error(`The ${name} must use http or https.`);
+  if (url.username !== "" || url.password !== "")
+    throw new Error(`The ${name} must not have a username or password.`);
+};
+var tokenUrl = (target, baseUrl) => try_3({
+  try: () => {
+    const root = parseUrl(baseUrl, "baseUrl");
+    requireWebUrl(root, "baseUrl");
+    const url = parseUrl(target, "request URL");
+    const owner = tokenHost(root);
+    if (tokenHost(url) !== owner)
+      throw new Error(`Refused to send a request to ${url.host}: this layer's token is for ${owner}. Build another layer for another host.`);
+    if (root.protocol === "https:" && url.protocol !== "https:")
+      throw new Error(`Refused to send a request to ${url.host} without https: this layer's token is for ${owner}.`);
+    requireWebUrl(url, "request URL");
+    return url.href;
+  },
+  catch: (cause) => new GitHubInvalidOptionsError({ cause })
+});
 var apiRoot = (hostname, baseUrl) => hostname === undefined || hostname === "github.com" ? baseUrl : `https://${hostname}/api/v3`;
 var graphqlUrl = (root) => root.replace(/\/+$/, "").endsWith("/api/v3") ? `${root.replace(/\/+$/, "").slice(0, -"/v3".length)}/graphql` : `${root.replace(/\/+$/, "")}/graphql`;
 var buildUrl = (request, baseUrl) => {
-  const url = /^https?:\/\//.test(request.endpoint) ? new URL(request.endpoint) : new URL(`${apiRoot(request.hostname, baseUrl).replace(/\/+$/, "")}/${request.endpoint.replace(/^\/+/, "")}`);
+  parseUrl(baseUrl, "baseUrl");
+  const url = parseUrl(/^https?:\/\//.test(request.endpoint) ? request.endpoint : `${apiRoot(request.hostname, baseUrl).replace(/\/+$/, "")}/${request.endpoint.replace(/^\/+/, "")}`, "request URL");
   for (const [key, value] of Object.entries(request.query ?? {}))
     for (const item of Array.isArray(value) ? value : [value])
       url.searchParams.append(key, String(item));
@@ -16678,7 +16711,12 @@ var layerHttpClient = (options) => effect(GitHub, gen2(function* () {
     "user-agent": options.userAgent ?? "@timmo001/effect-gh"
   };
   const transport = fnUntraced2(function* (request) {
-    const response = yield* client.execute(request).pipe(mapError3((cause) => new GitHubNetworkError({ cause })));
+    const url = yield* tokenUrl(request.url, baseUrl);
+    if (request.headers["host"] !== undefined)
+      return yield* new GitHubInvalidOptionsError({
+        cause: new Error("Refused to send a request with its own Host header: the URL alone names the host.")
+      });
+    const response = yield* client.execute(request.pipe(setUrl(url), bearerToken(value2(options.token)))).pipe(mapError3((cause) => new GitHubNetworkError({ cause })));
     const text = yield* response.text.pipe(mapError3((cause) => new GitHubNetworkError({ cause })));
     const headers = {};
     for (const [name, value] of Object.entries(response.headers))
@@ -16711,9 +16749,7 @@ var layerHttpClient = (options) => effect(GitHub, gen2(function* () {
         value
       ]))
     };
-    const base = make34(request.method)(url, {
-      headers
-    }).pipe(bearerToken(value2(options.token)));
+    const base = make34(request.method)(url, { headers });
     const http = request.body === undefined ? base : bodyJsonUnsafe(base, request.body);
     const { result } = yield* transport(http);
     if (result.status >= 200 && result.status < 300 || result.status === 304)
@@ -16734,7 +16770,7 @@ var layerHttpClient = (options) => effect(GitHub, gen2(function* () {
         ...baseHeaders,
         ...current.headers
       }
-    }).pipe(bearerToken(value2(options.token))));
+    }));
     if (result.status < 200 || result.status >= 300)
       return yield* failure("GET", url, result);
     const value = yield* decodeJson(page, result.text);
@@ -16757,7 +16793,7 @@ var layerHttpClient = (options) => effect(GitHub, gen2(function* () {
       query,
       variables
     }).pipe(mapError3((cause) => new GitHubInvalidOptionsError({ cause })));
-    const { result } = yield* transport(post(url, { headers: baseHeaders }).pipe(bearerToken(value2(options.token)), bodyJsonUnsafe(body)));
+    const { result } = yield* transport(post(url, { headers: baseHeaders }).pipe(bodyJsonUnsafe(body)));
     const parsed = yield* decodeEffect2(envelope)(result.text).pipe(mapError3((cause) => result.status >= 200 && result.status < 300 ? new GitHubDecodeError({ cause }) : failure("POST", url, result)));
     if (parsed.errors !== undefined && parsed.errors.length > 0)
       return yield* new GitHubGraphQLError({ errors: parsed.errors });
@@ -16778,7 +16814,7 @@ var layerHttpClient = (options) => effect(GitHub, gen2(function* () {
         ...baseHeaders,
         "content-type": "application/octet-stream"
       }
-    }).pipe(bearerToken(value2(options.token)), bodyUint8Array(bytes)));
+    }).pipe(bodyUint8Array(bytes)));
     if (result.status === 404)
       return yield* failure("POST", url, result, `This token can't write to repository ${input.repositoryId}, so it can't upload attachments there.`);
     if (result.status < 200 || result.status >= 300)
