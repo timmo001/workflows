@@ -67,6 +67,9 @@ cancellation. The commands that need the `gh` executable or git live on the
    `FileSystem` for uploads. Never retrieve or log tokens.
    Pass `repo` as `OWNER/REPO` (or `HOST/OWNER/REPO`); there is no
    working-directory fallback. Pull requests and issues are numbers or URLs.
+   A layer's token is only sent to its own host (github.com, or `baseUrl`'s), and
+   a request that a `hostname`, repository or URL would send elsewhere fails with
+   `GitHubInvalidOptionsError`. Build one layer for each host.
 
 3. Preserve boundary semantics:
    - Decode JSON with a response Schema. Use `Api.text`, `Api.empty` or `Api.raw`
