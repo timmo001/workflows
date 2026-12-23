@@ -1,0 +1,27 @@
+name: Android app changes
+description: Decide whether the Android app changed since the last APK in its F-Droid repository
+inputs:
+  index-url:
+    description: Address of the F-Droid repository's index-v2.json
+    required: true
+  app-id:
+    description: The app's ID in that index, such as dev.timmo.kestrel
+    required: true
+  paths:
+    description: Watched paths, one Git pathspec per line
+    required: true
+  ignored-files:
+    description: Regular expression matching watched files that never reach the app
+    required: false
+  workspace:
+    description: The app's Bun workspace, whose package.json and dependencies are compared
+    required: true
+  release-tag:
+    description: The release being published, so only older APKs are compared with
+    required: false
+outputs:
+  publish:
+    description: true when the release needs a new APK
+runs:
+  using: node24
+  main: dist/index.js

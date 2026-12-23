@@ -531,6 +531,64 @@ leave `artifact-name` empty. `prepare-mise: true` installs the repository's
 mise tools first. The extra job is named `Prepare AUR package`; callers that
 pass `artifact-name` skip it.
 
+## Android app changes
+
+Google scans every APK it hasn't seen, so a release only needs a new one when
+what goes in the app changed. `android-app-changes.yml` compares the checked-out
+commit with the newest version in the F-Droid index that's older than the
+release, and sets its `publish` output to `true` or `false`. The decision and
+its reasons are in the log and the job summary.
+
+It publishes when a watched file differs, when the workspace's `package.json`
+differs beyond its `devDependencies`, or when `bun.lock` reaches other package
+versions from that workspace (optional peers aside). It also publishes, with a
+warning saying why, when the index can't be read, has no older version, or the
+version's tag is missing. Any other failure fails the job.
+
+<!-- markdownlint-disable MD013 -->
+
+| Input           | Default                                        | What it is                                                                    |
+| --------------- | ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| `app-id`        | required                                       | The app's ID in the index                                                     |
+| `paths`         | required                                       | What the build takes, one Git pathspec per line                               |
+| `workspace`     | `packages/android`                             | The app's Bun workspace                                                       |
+| `ignored-files` | tests, `oxlint.config.ts` and `tsconfig.json`  | Regular expression matching watched files that never reach the app or listing |
+| `index-url`     | `https://android.timmo.dev/repo/index-v2.json` | The F-Droid repository's index                                                |
+| `release-tag`   | the release event's tag                        | The release being published                                                   |
+
+The caller's `release` job needs `!cancelled()`, so a release tag given by hand
+still publishes when the `changes` job is skipped:
+
+```yaml
+jobs:
+  changes:
+    name: App changes
+    if: github.event_name != 'workflow_dispatch'
+    uses: timmo001/workflows/.github/workflows/android-app-changes.yml@<sha> # <tag>
+    with:
+      app-id: dev.timmo.example
+      paths: |
+        packages/android
+        packages/web/src/logo.svg
+
+  release:
+    name: Release
+    needs: changes
+    if: >-
+      !cancelled() &&
+      ((github.event_name == 'release' && !github.event.release.prerelease &&
+      needs.changes.outputs.publish == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.release-tag != ''))
+    permissions:
+      contents: write
+    uses: timmo001/workflows/.github/workflows/publish-android-release.yml@<sha> # <tag>
+    with:
+      release-tag: ${{ github.event.release.tag_name || inputs.release-tag }}
+      # ...the rest of the build's inputs and secrets
+```
+
+<!-- markdownlint-enable MD013 -->
+
 ## Omarchy plugins
 
 `validate-omarchy-plugin.yml` runs Omarchy's `bin/omarchy-plugin-validate`

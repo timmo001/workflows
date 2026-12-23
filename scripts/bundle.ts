@@ -21,6 +21,7 @@ const actions = [
   "cloudflare-purge-cache",
   "stage-omarchy-plugin",
   "publish-linux-package",
+  "android-app-changes",
 ] as const;
 
 type Outcome = "written" | "current" | "stale";

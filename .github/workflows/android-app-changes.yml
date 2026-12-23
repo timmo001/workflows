@@ -1,0 +1,71 @@
+---
+# Whether a release needs a new Android APK: whether what goes in the app or
+# its F-Droid listing changed since the newest version in the F-Droid index
+# that's older than the release. With no such version to compare with, it says
+# why and publishes. The caller's release job reads the publish output.
+name: Android app changes
+
+# yamllint disable-line rule:truthy
+on:
+  workflow_call:
+    inputs:
+      app-id:
+        description: "The app's ID in the F-Droid index, such as dev.timmo.kestrel"
+        required: true
+        type: string
+      paths:
+        description: "What the build takes, one Git pathspec per line. The workspace's package.json and bun.lock are compared apart"
+        required: true
+        type: string
+      workspace:
+        description: "The app's Bun workspace, whose package.json (without devDependencies) and bun.lock dependencies are compared"
+        required: false
+        type: string
+        default: "packages/android"
+      ignored-files:
+        description: "Regular expression matching watched files that never reach the app or its listing"
+        required: false
+        type: string
+        default: '\.test\.tsx?$|/(test|tests|androidTest)/|^packages/android/(oxlint\.config\.ts|tsconfig\.json)$'
+      index-url:
+        description: "Address of the F-Droid repository's index-v2.json"
+        required: false
+        type: string
+        default: "https://android.timmo.dev/repo/index-v2.json"
+      release-tag:
+        description: "The release being published, when it isn't the release event's"
+        required: false
+        type: string
+        default: ""
+    outputs:
+      publish:
+        description: "true when the release needs a new APK"
+        value: ${{ jobs.changes.outputs.publish }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Compare with the last APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare with the last published APK
+        id: decide
+        uses: $/.github/actions/android-app-changes
+        with:
+          index-url: ${{ inputs.index-url }}
+          app-id: ${{ inputs.app-id }}
+          paths: ${{ inputs.paths }}
+          ignored-files: ${{ inputs.ignored-files }}
+          workspace: ${{ inputs.workspace }}
+          release-tag: ${{ inputs.release-tag || github.event.release.tag_name }}
