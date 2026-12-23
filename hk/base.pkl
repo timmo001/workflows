@@ -26,9 +26,11 @@ local lint = new Mapping<String, Step> {
     check = "bunx oxlint --no-error-on-unmatched-pattern {{files}}"
     step_condition = "exec_ok('ls \(oxlintConfigs.join(" ")) 2>/dev/null | grep -q .')"
   }
+  // --no-globs lints only the files given, without the config's own globs, which
+  // would add every Markdown file in the folder, Git-ignored ones included.
   ["markdownlint"] {
     glob = List("**/*.md")
-    check = "markdownlint-cli2 {{files}}"
+    check = "markdownlint-cli2 --no-globs {{files}}"
   }
   // CI runs yamllint without --strict.
   ["yamllint"] = (Builtins.yamllint) {
