@@ -28,7 +28,7 @@ on:
 
 env:
   # renovate: datasource=github-releases depName=jdx/arbitre
-  ARBITRE_VERSION: "3.0.0"
+  ARBITRE_VERSION: "3.1.0"
 
 jobs:
   lint-actionlint:
