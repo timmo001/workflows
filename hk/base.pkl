@@ -1,9 +1,9 @@
 // Shared hk base: the checks lint-general.yml runs, plus Oxlint for repositories
 // with their own config, all check-only on pre-push. There is no pre-commit
 // hook. A repository amends this module and adds its own steps.
-amends "package://github.com/jdx/hk/releases/download/v2.11.1/hk@2.11.1#/Config.pkl"
+amends "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
 
-import "package://github.com/jdx/hk/releases/download/v2.11.1/hk@2.11.1#/Builtins.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Builtins.pkl"
 
 // The config files `dot agent oxlint` looks for: the step runs exactly where
 // that pass steps aside for the repository's own Oxlint.
@@ -37,8 +37,8 @@ local lint = new Mapping<String, Step> {
     check = "yamllint {{files}}"
   }
   // arbitre's correctness profile keeps actionlint's checks, without the
-  // security and policy rules of its default profile, matching CI. hk has no
-  // arbitre builtin yet, so this is Builtins.jactionlint under the new name.
+  // security and policy rules of its default profile, matching CI. This
+  // is Builtins.arbitre with that profile on every command and gcc check output.
   ["arbitre"] {
     glob = List(".github/workflows/*.y*ml", ".github/actions/**/action.y*ml", ".github/dependabot.y*ml")
     batch = true
