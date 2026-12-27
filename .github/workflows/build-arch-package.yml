@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     container:
-      image: archlinux:latest@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c # renovate-container: datasource=docker depName=archlinux
+      image: archlinux:latest@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334 # renovate-container: datasource=docker depName=archlinux
     steps:
       - name: Install build tooling
         run: pacman -Syu --noconfirm --needed base-devel curl git jq sudo
