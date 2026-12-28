@@ -65,8 +65,6 @@ Not called outside this repository:
   bundled action through `$/` syntax.
 - `sync-action-bundles.yml`: rebuilds the action bundles and commits them to
   the pull request.
-- `renovate-automerge-any.yml`: enables automerge on Renovate pull requests
-  once `validate-actions.yml` passes.
 - `publish-hk-base.yml`: packages `hk/` with `mise run hk:package` and attaches
   `hk-base@<tag>.0` to each release. Keep `hk/base.pkl` in step with
   `lint-general.yml`, check-only, with no pre-commit hook.
