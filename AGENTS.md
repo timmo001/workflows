@@ -27,8 +27,8 @@
 - Reference actions in this repository with `uses: $/.github/actions/<name>` so
   they resolve from the same commit as the workflow.
 - Pin third-party actions to a full commit SHA with a `# vX.Y.Z` comment.
-  Renovate (`timmo001/renovate-config`) updates them, and updates tool versions
-  marked with a `# renovate:` comment.
+  Upkeep updates them, following `timmo001/renovate-config`, and updates tool
+  versions marked with a `# renovate:` comment.
 - Every job sets `timeout-minutes`.
 
 ## Node actions
