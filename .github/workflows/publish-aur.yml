@@ -41,7 +41,7 @@ on:
         required: false
         type: string
         # renovate-container: datasource=docker depName=ghcr.io/timmo001/system-bridge/ci-build-arch
-        default: "ghcr.io/timmo001/system-bridge/ci-build-arch:latest@sha256:a8e5afa6339c42e1a36a6f51e20cfee1e0be1ffdd527933ef78a64d5383c7a45"
+        default: "ghcr.io/timmo001/system-bridge/ci-build-arch:latest@sha256:5b47cde675dedf42c68d1b59341a77e3813bc455a2b2f10da628c444a0926bda"
     secrets:
       AUR_SSH_PRIVATE_KEY:
         description: "SSH private key authorised to publish the AUR package"
