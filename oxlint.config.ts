@@ -5,7 +5,8 @@ export default defineConfig({
   extends: [effectRulesConfig],
   options: {
     typeAware: true,
+    typeCheck: true,
     maxWarnings: 0,
   },
-  ignorePatterns: [".github/actions/**/dist/**"],
+  ignorePatterns: [".github/actions/**/dist/**", ".agents/skills/**"],
 });

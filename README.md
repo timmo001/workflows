@@ -105,7 +105,8 @@ permissions, runner assumptions and expected project files.
 script. It uses Bun by default; set `package-manager: pnpm` for pnpm projects.
 The caller owns its Oxlint config, rule packages and warning policy. The
 workflow sets up Node.js for JavaScript plugins and supports a package
-directory through `code-path`.
+directory through `code-path`. Set `submodules: true` when linted code imports
+from a submodule.
 
 `lint-general.yml` runs markdownlint, yamllint and arbitre as steps of one
 `Lint` job, so a run bills one job instead of one per linter. ShellCheck

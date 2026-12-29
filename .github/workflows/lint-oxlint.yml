@@ -27,6 +27,11 @@ on:
         required: false
         type: string
         default: "."
+      submodules:
+        description: "Checkout submodules recursively"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,6 +50,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
           persist-credentials: false
       - name: Install pnpm
         if: ${{ inputs.package-manager == 'pnpm' }}
