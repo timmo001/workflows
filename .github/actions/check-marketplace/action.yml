@@ -1,0 +1,55 @@
+---
+name: Check the Marketplace README
+description: Check a Home Assistant repository's README with Groundwork. Needs a checkout with its .git folder.
+
+runs:
+  using: composite
+  steps:
+    - name: Look for hacs.json
+      id: repository
+      shell: bash
+      run: |
+        # The check reads the repository's name from here, and skips the link's
+        # owner and repository without it
+        if [[ ! -f "$GITHUB_WORKSPACE/.git/config" ]]; then
+          echo "::error::No .git/config in the workspace. Run actions/checkout first."
+          exit 1
+        fi
+
+        if [[ -f "$GITHUB_WORKSPACE/hacs.json" ]]; then
+          echo "found=true" >>"$GITHUB_OUTPUT"
+        else
+          echo "No hacs.json, so there's nothing to check."
+        fi
+    - name: Fetch Groundwork's check
+      id: groundwork
+      if: steps.repository.outputs.found == 'true'
+      shell: bash
+      env:
+        # renovate: datasource=git-refs depName=timmo001/groundwork branch=main
+        GROUNDWORK_COMMIT: 19e762bd53ee5baff1a36bcbdb71d4e829d73b68
+      run: |
+        directory=$(mktemp -d "$RUNNER_TEMP/groundwork.XXXXXX")
+        git -C "$directory" init --quiet
+        git -C "$directory" fetch --quiet --depth 1 https://github.com/timmo001/groundwork.git "$GROUNDWORK_COMMIT"
+        git -C "$directory" checkout --quiet --detach FETCH_HEAD
+        echo "directory=$directory" >>"$GITHUB_OUTPUT"
+    - name: Set up Bun
+      if: steps.repository.outputs.found == 'true'
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      env:
+        # renovate: datasource=npm depName=bun
+        BUN_VERSION: "1.5.0"
+      with:
+        bun-version: ${{ env.BUN_VERSION }}
+        token: ""
+    - name: Check the README
+      if: steps.repository.outputs.found == 'true'
+      shell: bash
+      env:
+        GROUNDWORK: ${{ steps.groundwork.outputs.directory }}
+      run: |
+        cd "$GROUNDWORK"
+        bun install --frozen-lockfile --ignore-scripts --filter @timmo001/groundwork-conventions
+        bun run packages/conventions/src/cli.ts setup --only marketplace "$GITHUB_WORKSPACE" 2>&1 |
+          tee "$RUNNER_TEMP/check-marketplace.log"
