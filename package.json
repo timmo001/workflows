@@ -20,7 +20,7 @@
     "json5": "2.2.3"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.80.0",
+    "@effect/tsgo": "0.81.1",
     "@effect/vitest": "4.2.3",
     "@oxlint/plugins": "1.100.0",
     "@timmo001/oxlint-rules": "0.7.1",
