@@ -1,5 +1,5 @@
 ---
-name: HACS Validate
+name: Marketplace Validate
 
 # yamllint disable-line rule:truthy
 on:
@@ -12,7 +12,7 @@ on:
         # renovate: datasource=node-version depName=node versioning=node
         default: "26.15.1"
       hacs-category:
-        description: "HACS category for validation"
+        description: "Marketplace category for validation"
         required: false
         type: string
         default: "plugin"
@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   validate:
-    name: HACS Validate
+    name: Marketplace Validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -47,7 +47,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm run build
-      - name: HACS validation
+      - name: Marketplace validation
         uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
         with:
           category: ${{ inputs.hacs-category }}
