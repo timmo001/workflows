@@ -2,6 +2,17 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "enabled": false,
   "extends": ["github>timmo001/renovate-config"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update a commit pinned in an action's env, following the branch its comment names.",
+      "managerFilePatterns": ["/(^|/)\\.github/actions/[^/]+/action\\.yml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) branch=(?<currentValue>\\S+)\\s+[A-Z_]+_COMMIT: (?<currentDigest>[a-f0-9]{40})"
+      ],
+      "packageNameTemplate": "https://github.com/{{{depName}}}"
+    }
+  ],
   "packageRules": [
     {
       "description": "jactionlint 3.0.0 is the project renamed to arbitre: its release has no jactionlint_<version> archive for setup-jactionlint, and mise can't verify it under the jactionlint name. Hold on 2.x until the move to arbitre.",
