@@ -1822,6 +1822,38 @@ var merge = /* @__PURE__ */ dual(2, (self, that) => {
   const impl = self;
   if (impl.overlay === undefined && impl.base.size === 0)
     return that;
+  const other = that;
+  if (impl.base === other.base && !isContext(other.cacheRoot)) {
+    let overlay = other.overlay;
+    while (overlay !== undefined && overlay !== impl.overlay)
+      overlay = overlay.parent;
+    if (overlay === impl.overlay && other.depth <= impl.maxDepth) {
+      return makeOverlay(undefined, other.base, other.overlay, other.depth, impl.maxDepth);
+    }
+    if (impl.base.size > 0) {
+      const overlays = new Map;
+      applyOverlays(overlays, impl.overlay);
+      overlays.forEach((_, key) => {
+        if (impl.base.has(key))
+          overlays.delete(key);
+      });
+      applyOverlays(overlays, other.overlay);
+      if (overlays.size <= impl.maxDepth) {
+        overlay = undefined;
+        overlays.forEach((value, key) => {
+          overlay = {
+            key,
+            value,
+            parent: overlay
+          };
+        });
+        return makeOverlay(undefined, impl.base, overlay, overlays.size, impl.maxDepth);
+      }
+      const map = new Map(impl.base);
+      overlays.forEach((value, key) => map.set(key, value));
+      return makeFlat(undefined, map, impl.maxDepth);
+    }
+  }
   const right = that.mapUnsafe;
   if (right.size === 0)
     return self;
@@ -2293,6 +2325,7 @@ var min2 = /* @__PURE__ */ min(Order);
 var equals2 = /* @__PURE__ */ dual(2, (self, that) => Equivalence(self, that));
 
 // node_modules/effect/dist/Filter.js
+var fromPredicate = (predicate) => (input) => predicate(input) ? succeed2(input) : fail2(input);
 var toOption = (self) => (input) => {
   const result = self(input);
   return isFailure2(result) ? none2() : some2(result.success);
@@ -3753,14 +3786,32 @@ var tapCauseFilter = /* @__PURE__ */ dual(3, (self, filter, f) => new OnFailureI
   return andThen(f(result.success, cause), failCause(cause));
 }));
 var tapError = /* @__PURE__ */ dual(2, (self, f) => tapCauseFilter(self, findError, (e) => f(e)));
-var catchIf = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, predicate, f, orElse) => new OnFailureImpl(self, (cause) => {
+var catchIf = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, predicate, f, orElse) => catchFilter(self, fromPredicate(predicate), f, orElse));
+var catchFilter = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, filter, f, orElse) => new OnFailureImpl(self, (cause) => {
   const error = findRecoverableError(cause);
   if (isFailure2(error))
     return failCause(error.failure);
-  if (!predicate(error.success)) {
-    return orElse ? orElse(error.success) : failCause(cause);
+  const result = filter(error.success);
+  if (isSuccess2(result))
+    return f(result.success);
+  if (orElse)
+    return orElse(result.failure);
+  if (cause.reasons.length === 1 && Object.is(result.failure, error.success)) {
+    return failCause(cause);
   }
-  return f(error.success);
+  const reasons = [];
+  let first = true;
+  for (const reason of cause.reasons) {
+    if (!isFailReason(reason)) {
+      reasons.push(reason);
+      continue;
+    }
+    const rejected = first ? result : filter(reason.error);
+    first = false;
+    if (isFailure2(rejected))
+      reasons.push(new Fail(rejected.failure, reason.annotations));
+  }
+  return failCause(causeFromReasons(reasons));
 }));
 var catchTag = /* @__PURE__ */ dual((args) => isEffect(args[0]), (self, k, f, orElse) => {
   const pred = Array.isArray(k) ? (e) => hasProperty(e, "_tag") && k.includes(e._tag) : isTagged(k);
@@ -4238,6 +4289,26 @@ var all = (arg, options) => {
     });
   });
 };
+var makeCursor = (fiber, iterator) => {
+  let open = true;
+  const self = {
+    value: undefined,
+    next() {
+      open = false;
+      const result = iterator.next();
+      if (result.done)
+        return false;
+      self.value = result.value;
+      return open = true;
+    }
+  };
+  onExitUnsafe(fiber, () => {
+    if (open)
+      iterator.return?.();
+    return;
+  });
+  return self;
+};
 var whileLoop = /* @__PURE__ */ makePrimitive({
   op: "While",
   [contA](value, fiber) {
@@ -4256,10 +4327,10 @@ var whileLoop = /* @__PURE__ */ makePrimitive({
     return exitVoid;
   }
 });
-var forEach = /* @__PURE__ */ dual((args) => typeof args[1] === "function", (iterable, f, options) => suspend(() => {
+var forEach = /* @__PURE__ */ dual((args) => typeof args[1] === "function", (iterable, f, options) => withFiber((fiber) => {
   const concurrency = resolveConcurrency(options?.concurrency);
   if (concurrency === 1) {
-    return forEachSequential(iterable, f, options);
+    return forEachSequential(fiber, iterable, f, options);
   }
   const items = fromIterable(iterable);
   let length = items.length;
@@ -4277,7 +4348,7 @@ var forEach = /* @__PURE__ */ dual((args) => typeof args[1] === "function", (ite
 }));
 var arrayValues = Array.prototype[Symbol.iterator];
 var noArgs = [];
-var forEachSequential = (iterable, f, options) => {
+var forEachSequential = (fiber, iterable, f, options) => {
   const out = options?.discard ? undefined : [];
   const iterate = iterable[Symbol.iterator];
   let index = 0;
@@ -4297,15 +4368,13 @@ var forEachSequential = (iterable, f, options) => {
       }
     });
   } else {
-    const iterator = Reflect.apply(iterate, iterable, noArgs);
-    let state = iterator.next();
+    const cursor = makeCursor(fiber, Reflect.apply(iterate, iterable, noArgs));
     loop = whileLoop({
-      while: () => !state.done,
-      body: () => f(state.value, index++),
+      while: cursor.next,
+      body: () => f(cursor.value, index++),
       step: (b) => {
         if (out)
           out.push(b);
-        state = iterator.next();
       }
     });
   }
@@ -5777,7 +5846,7 @@ var sliding = (capacity) => make7({
 });
 var offer = /* @__PURE__ */ dual(2, (self, message) => self.strategy === "suspend" ? offerOrWait(self, message) : suspend(() => offerUnsafe(self, message) ? exitTrue : exitFalse));
 var offerUnsafe = (self, message) => {
-  if (self.state._tag !== "Open") {
+  if (self.state._tag !== "Open" || self.state.offers.size > 0) {
     return false;
   } else if (self.messages.length >= self.capacity) {
     if (self.capacity <= 0 && self.state.takers.size > (self.strategy === "sliding" ? 0 : self.messages.length)) {
@@ -5886,7 +5955,7 @@ var releaseTakers = (self) => {
       continue;
     self.state.takers.delete(taker);
     taker.resume(exitVoid);
-    if (self.messages.length === 0) {
+    if (self.messages.length === 0 && !canTakeOffer(self)) {
       break;
     }
   }
@@ -5920,7 +5989,8 @@ var suspendTake = /* @__PURE__ */ makePrimitive({
     return isExit(effect) ? effect[evaluate](fiber) : effect;
   }
 });
-var canTake = (self, min) => self.messages.length >= (self.state._tag === "Closing" ? 1 : Math.min(min, self.capacity || 1)) || self.capacity <= 0 && self.state._tag !== "Done" && self.state.offers.size > 0;
+var canTake = (self, min) => self.messages.length >= (self.state._tag === "Closing" ? 1 : Math.min(min, Math.max(self.capacity, 1))) || canTakeOffer(self);
+var canTakeOffer = (self) => self.capacity <= 0 && self.state._tag !== "Done" && self.state.offers.size > 0;
 var awaitTake = (self, ready) => callbackNoSignal((resume) => {
   if (self.state._tag === "Done")
     return resume(self.state.exit);
@@ -5989,12 +6059,11 @@ var releaseCapacity = (self) => {
       self.state.offers.delete(entry);
       entry.resume(exitTrue);
     } else {
-      for (;entry.offset < entry.remaining.length; entry.offset++) {
-        if (n === 0)
-          return false;
-        append(self.messages, entry.remaining[entry.offset]);
-        n--;
+      for (;n > 0 && entry.offset < entry.remaining.length; n--) {
+        append(self.messages, entry.remaining[entry.offset++]);
       }
+      if (entry.offset < entry.remaining.length)
+        break;
       self.state.offers.delete(entry);
       entry.resume(exitSucceed([]));
     }
@@ -6003,6 +6072,7 @@ var releaseCapacity = (self) => {
       return isDoneCause(state.exit.cause);
     }
   }
+  scheduleReleaseTaker(self);
   return false;
 };
 var finalize = (self, exit, deferNotify = false) => {
@@ -6357,6 +6427,42 @@ var fromSetCookie = (headers) => {
   }
   return fromIterable2(cookies);
 };
+var cookieDateDelimiterRegExp = /[\t\x20-\x2f\x3b-\x40\x5b-\x60\x7b-\x7e]+/;
+var cookieTimeRegExp = /^(\d{1,2}):(\d{1,2}):(\d{1,2})(?!\d)/;
+var cookieDayRegExp = /^\d{1,2}(?!\d)/;
+var cookieYearRegExp = /^\d{2,4}(?!\d)/;
+var cookieMonths = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+var parseCookieDate = (input) => {
+  let time = null;
+  let day = -1;
+  let month = -1;
+  let year = -1;
+  for (const token of input.split(cookieDateDelimiterRegExp)) {
+    if (time === null && (time = cookieTimeRegExp.exec(token)) !== null)
+      continue;
+    if (day === -1 && cookieDayRegExp.test(token)) {
+      day = parseInt(token, 10);
+      continue;
+    }
+    if (month === -1 && (month = cookieMonths.indexOf(token.slice(0, 3).toLowerCase())) !== -1)
+      continue;
+    if (year === -1 && cookieYearRegExp.test(token)) {
+      year = parseInt(token, 10);
+    }
+  }
+  if (time === null || day === -1 || month === -1 || year === -1) {
+    return;
+  }
+  if (year < 100) {
+    year += year < 70 ? 2000 : 1900;
+  }
+  const [hour, minute, second] = time.slice(1).map(Number);
+  if (year < 1601 || hour > 23 || minute > 59 || second > 59) {
+    return;
+  }
+  const date = new Date(Date.UTC(year, month, day, hour, minute, second));
+  return date.getUTCDate() === day ? date : undefined;
+};
 var cookieDomain = (cookie) => cookie.options?.domain?.replace(/^\./, "").toLowerCase() || undefined;
 function parseSetCookie(header) {
   const parts = header.split(";").map((_) => _.trim()).filter((_) => _ !== "");
@@ -6401,8 +6507,8 @@ function parseSetCookie(header) {
         if (value === undefined) {
           break;
         }
-        const date = new Date(value);
-        if (!isNaN(date.getTime())) {
+        const date = parseCookieDate(value);
+        if (date !== undefined) {
           options.expires = date;
         }
         break;
@@ -9677,12 +9783,14 @@ var makeArray = /* @__PURE__ */ makeBuilder((self, value) => {
 });
 function mapMembers(f, options) {
   const members = f(this.members);
-  return makeUnion(union(members, this.ast.options, options?.unsafePreserveChecks ? this.ast.checks : undefined), members);
+  return makeUnion(union(members, this.ast.options, options?.unsafePreserveChecks ? this.ast.checks : undefined), {
+    members
+  });
 }
-var makeUnion = /* @__PURE__ */ makeBuilder((self, members) => {
-  self.members = members;
+var makeUnion = /* @__PURE__ */ makeBuilder((self, input) => {
+  Object.assign(self, input);
   self.mapMembers = mapMembers;
-  return members;
+  return input;
 });
 var makeDecodeTo = /* @__PURE__ */ makeBuilder((self, options) => {
   self.from = options.from;
@@ -9924,7 +10032,9 @@ function Record(key, value) {
 var noElements = [];
 var ArraySchema = /* @__PURE__ */ lambda((schema) => makeArray(new Arrays(false, noElements, [schema.ast]), schema));
 function Union2(members, options) {
-  return makeUnion(union(members, options), members);
+  return makeUnion(union(members, options), {
+    members
+  });
 }
 function Literals(literals) {
   const members = literals.map(Literal2);
@@ -10488,11 +10598,35 @@ var asyncQueue = (scope, f, options) => make7({
 }))));
 var callbackArray = (f, options) => fromTransform((_, scope) => map6(asyncQueue(scope, f, options), takeAll2));
 var suspend3 = (evaluate) => fromTransform((upstream, scope) => suspend2(() => toTransform(evaluate())(upstream, scope)));
-var fromIterator = (iterator) => fromPull(sync3(() => {
+var fromIterator = (iterator) => fromIteratorWith(iterator, (iter, end) => {
+  const state = iter.next();
+  return state.done ? end(state.value) : succeed6(state.value);
+});
+var fromIteratorWith = (iterator, read) => fromTransform((_, scope) => sync3(() => {
   const iter = iterator();
+  let open = true;
+  let done;
+  const close = () => {
+    if (open)
+      iter.return?.();
+    return void_2;
+  };
+  if (scope.state._tag === "Closed") {
+    close();
+  } else {
+    scopeAddFinalizerUnsafe(scope, close, close);
+  }
+  const end = (value) => {
+    scopeRemoveFinalizerUnsafe(scope, close);
+    return done = done2(value);
+  };
   return suspend2(() => {
-    const state = iter.next();
-    return state.done ? done2(state.value) : succeed6(state.value);
+    if (done)
+      return done;
+    open = false;
+    const pull = read(iter, end);
+    open = !done;
+    return pull;
   });
 }));
 var succeed8 = (value) => fromEffect(succeed6(value));
@@ -10841,10 +10975,25 @@ var decodeText = (encoding, options) => fromTransform((upstream, _scope) => sync
   return suspend2(() => pull);
 }));
 var pipeTo = /* @__PURE__ */ dual(2, (self, that) => fromTransform((upstream, scope) => flatMap3(toTransform(self)(upstream, scope), (upstream) => toTransform(that)(upstream, scope))));
-var isUpstreamFailure = (reason) => reason._tag === "Die" && isDone2(reason.defect) && isCause2(reason.defect.value);
+var UpstreamFailure = /* @__PURE__ */ Symbol.for("effect/Channel/UpstreamFailure");
+var isUpstreamFailure = (reason) => {
+  if (reason._tag !== "Die") {
+    return false;
+  }
+  try {
+    return hasProperty2(reason.defect, UpstreamFailure) && isCause2(reason.defect[UpstreamFailure]);
+  } catch {
+    return false;
+  }
+};
 var hasUpstreamFailure = (cause) => cause.reasons.some(isUpstreamFailure);
-var upstreamFailureToDefect = (pull) => catchCause2(pull, (cause) => isDoneCause(cause) ? failCause4(cause) : die3(Done2(cause)));
-var unwrapUpstreamFailure = (cause) => hasUpstreamFailure(cause) ? fromReasons(cause.reasons.flatMap((reason) => isUpstreamFailure(reason) ? reason.defect.value.reasons : [reason])) : cause;
+var upstreamFailureToDefect = (pull) => catchCause2(pull, (cause) => {
+  const done = filterDone(cause);
+  return isSuccess2(done) ? failCause4(cause) : die3({
+    [UpstreamFailure]: done.failure
+  });
+});
+var unwrapUpstreamFailure = (cause) => hasUpstreamFailure(cause) ? fromReasons(cause.reasons.flatMap((reason) => isUpstreamFailure(reason) ? reason.defect[UpstreamFailure].reasons : [reason])) : cause;
 var failUnwrapped = (cause) => failCause4(unwrapUpstreamFailure(cause));
 var restoreUpstreamFailure = (effect) => uninterruptibleMask2((restore) => catchCause2(restore(effect), failUnwrapped));
 var unwrap2 = (channel) => fromTransform((upstream, scope) => {
@@ -12479,22 +12628,23 @@ var mapAccumEffect = /* @__PURE__ */ dual((args) => isStream(args[0]), (self, in
 var transduce = /* @__PURE__ */ dual(2, (self, sink) => transformPull2(self, (upstream, scope) => sync3(() => {
   let done;
   let leftover;
+  const upstreamUntilDone = catch_2(upstream, (error) => {
+    done = fail5(error);
+    return done2();
+  });
   const upstreamWithLeftover = suspend2(() => {
     if (leftover !== undefined) {
       const chunk = leftover;
       leftover = undefined;
       return succeed6(chunk);
     }
-    return upstream;
-  }).pipe(catch_2((error) => {
-    done = fail5(error);
-    return done2();
-  }));
+    return done ? done2() : upstreamUntilDone;
+  });
   const pull = map6(suspend2(() => sink.transform(upstreamWithLeftover, scope)), ([value, leftover_]) => {
     leftover = leftover_;
     return of(value);
   });
-  return suspend2(() => done ? done : pull);
+  return suspend2(() => done && leftover === undefined ? done : pull);
 })));
 var decodeText2 = /* @__PURE__ */ dual((args) => isStream(args[0]), (self, options) => self.channel.pipe(pipeTo(decodeText(options?.encoding)), fromChannel3));
 var splitLines2 = (self) => self.channel.pipe(pipeTo(splitLines()), fromChannel3);
