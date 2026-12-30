@@ -1,0 +1,19 @@
+---
+name: Marketplace README
+
+# yamllint disable-line rule:truthy
+on:
+  workflow_call:
+
+jobs:
+  readme:
+    name: Marketplace README
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the Marketplace README
+        uses: $/.github/actions/check-marketplace
