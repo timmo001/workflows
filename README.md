@@ -590,6 +590,33 @@ jobs:
 
 <!-- markdownlint-enable MD013 -->
 
+## Marketplace README
+
+Groundwork's check of a Home Assistant repository's README. In a repository with
+a `hacs.json`, it fails when the README says HACS, has no
+[My Home Assistant](https://my.home-assistant.io) `marketplace_repository` link
+to that repository, or has that link outside the
+`<!-- ha-marketplace:exclude-start -->` and
+`<!-- ha-marketplace:exclude-end -->` comments, and it names the line. A
+repository without a `hacs.json` passes.
+
+Callers of `ha-card-validate.yml` already have it, as a second job named
+`Marketplace README`, so its check context is
+`<caller job id> / Marketplace README`.
+
+A repository with its own validation workflow adds one job, with no inputs or
+secrets:
+
+<!-- markdownlint-disable MD013 -->
+
+```yaml
+jobs:
+  marketplace-readme:
+    uses: timmo001/workflows/.github/workflows/ha-marketplace-readme.yml@<sha> # master
+```
+
+<!-- markdownlint-enable MD013 -->
+
 ## Omarchy plugins
 
 `validate-omarchy-plugin.yml` runs Omarchy's `bin/omarchy-plugin-validate`
