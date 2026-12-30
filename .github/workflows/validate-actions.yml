@@ -21,6 +21,84 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  marketplace-smoke:
+    name: Marketplace README smoke (${{ matrix.case }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: good
+            outcome: success
+          - case: no-hacs-json
+            outcome: success
+          - case: says-hacs
+            outcome: failure
+            message: README.md:2 says HACS
+          - case: no-link
+            outcome: failure
+            message: README.md has no My Home Assistant link
+          - case: another-repository
+            outcome: failure
+            message: README.md:3 links to the Marketplace with repository "another"
+          - case: link-outside-comments
+            outcome: failure
+            message: README.md:2 links to the Marketplace outside
+    steps:
+      # Detached, as a pull request's checkout is
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Write the fixture
+        env:
+          CASE: ${{ matrix.case }}
+        run: |
+          set -euo pipefail
+          [[ "$CASE" == "no-hacs-json" ]] && exit 0
+
+          link() {
+            echo "[Add](https://my.home-assistant.io/redirect/marketplace_repository/?owner=${GITHUB_REPOSITORY_OWNER}&repository=$1&category=plugin)"
+          }
+          own=$(link "${GITHUB_REPOSITORY#*/}")
+          start="<!-- ha-marketplace:exclude-start -->"
+          end="<!-- ha-marketplace:exclude-end -->"
+
+          case "$CASE" in
+            good) body=("$start" "$own" "$end") ;;
+            says-hacs) body=("Install it with HACS." "$start" "$own" "$end") ;;
+            no-link) body=("Add it by hand.") ;;
+            another-repository) body=("$start" "$(link another)" "$end") ;;
+            link-outside-comments) body=("$own") ;;
+          esac
+
+          printf '%s\n' "# Fixture" "${body[@]}" >README.md
+          echo "{}" >hacs.json
+      - name: Check the Marketplace README
+        id: check
+        continue-on-error: true
+        uses: $/.github/actions/check-marketplace
+      - name: Confirm the result
+        env:
+          CASE: ${{ matrix.case }}
+          OUTCOME: ${{ steps.check.outcome }}
+          EXPECTED: ${{ matrix.outcome }}
+          MESSAGE: ${{ matrix.message }}
+        run: |
+          set -euo pipefail
+          [[ "$OUTCOME" == "$EXPECTED" ]]
+          log="$RUNNER_TEMP/check-marketplace.log"
+
+          if [[ "$CASE" == "no-hacs-json" ]]; then
+            [[ ! -e "$log" ]]
+            [[ -z "$(git status --porcelain --ignored)" ]]
+          else
+            grep -F -- "$MESSAGE" "$log"
+            [[ "$(git status --porcelain --ignored)" == $' M README.md\n?? hacs.json' ]]
+          fi
+
   validate:
     name: Lint, test, and check bundles
     runs-on: ubuntu-latest
