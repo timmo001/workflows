@@ -27,7 +27,7 @@ runs:
       shell: bash
       env:
         # renovate: datasource=git-refs depName=timmo001/groundwork branch=main
-        GROUNDWORK_COMMIT: 1040af2ef87f27b776cc4923029fcdc9693249b9
+        GROUNDWORK_COMMIT: 115b5e6c307258f2d305d9ba3e9c590bc0de420d
       run: |
         directory=$(mktemp -d "$RUNNER_TEMP/groundwork.XXXXXX")
         git -C "$directory" init --quiet
