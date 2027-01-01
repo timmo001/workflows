@@ -16813,7 +16813,7 @@ var layerHttpClient = (options) => effect(GitHub, gen2(function* () {
     return yield* decodeUnknownEffect2(schema)(parsed.data).pipe(mapError3((cause) => new GitHubDecodeError({ cause })));
   }).pipe(limited, withSpan2("GitHub.graphql"));
   const upload = (input) => gen2(function* () {
-    const bytes = yield* fileSystem.readFile(input.path).pipe(mapError3((cause) => new GitHubFileError({ path: input.path, cause })));
+    const bytes = input.bytes ?? (yield* fileSystem.readFile(input.path).pipe(mapError3((cause) => new GitHubFileError({ path: input.path, cause }))));
     const name = input.path.split(/[\\/]/).at(-1) ?? input.path;
     const url = `${uploadsUrl}?${new URLSearchParams({
       name,
